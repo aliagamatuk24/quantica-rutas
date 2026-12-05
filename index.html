@@ -13,8 +13,40 @@
 </head>
 <body>
 
+<!-- PANTALLA: CARGANDO (se ve primero mientras la app termina de cargar, para que
+     nadie toque "Soy administrador" por accidente mientras espera) -->
+<div id="pantallaCargando" class="pantalla activa">
+  <div class="selector-wrap">
+    <div class="logo-mark">
+      <svg width="64" height="64" viewBox="0 0 64 64" fill="none">
+        <circle cx="14" cy="50" r="6" fill="#22C55E"/>
+        <circle cx="34" cy="24" r="6" fill="#FF6B5B"/>
+        <circle cx="52" cy="14" r="6" fill="#7C5CFF"/>
+        <path d="M14 50 L34 24 L52 14" stroke="#0EA5A0" stroke-width="3" stroke-dasharray="2 6" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <h1>Quántica Rutas</h1>
+    <div class="spinner-carga" aria-hidden="true"></div>
+    <p class="subt">Cargando...</p>
+  </div>
+</div>
+<script>
+  // Salvavidas: si por alguna razon la app tarda muchisimo (o algo falla) y se
+  // queda atascada en "Cargando...", despues de 10 segundos mostramos igual la
+  // pantalla de entrada normal. No depende de app.js ni de ningun CDN externo,
+  // asi que funciona aunque esos hayan fallado.
+  setTimeout(function () {
+    var cargando = document.getElementById('pantallaCargando');
+    if (cargando && cargando.classList.contains('activa')) {
+      cargando.classList.remove('activa');
+      var sel = document.getElementById('pantallaSelector');
+      if (sel) sel.classList.add('activa');
+    }
+  }, 10000);
+</script>
+
 <!-- PANTALLA: SELECTOR DE ENTRADA -->
-<div id="pantallaSelector" class="pantalla activa">
+<div id="pantallaSelector" class="pantalla">
   <div class="selector-wrap">
     <div class="logo-mark">
       <svg width="64" height="64" viewBox="0 0 64 64" fill="none">
@@ -323,6 +355,6 @@
 <!-- Chart.js: graficos de barras y de linea, para el tablero "Modo pantalla grande"
      (distribucion por dia de semana y curva de avance en el tiempo). -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-<script src="app.js?v=32"></script>
+<script src="app.js?v=33"></script>
 </body>
 </html>

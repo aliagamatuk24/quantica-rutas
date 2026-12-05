@@ -272,6 +272,15 @@ h1, h2, h3 { font-family: 'Inter', sans-serif; margin: 0; }
 }
 .logo-mark { margin-bottom: 4px; }
 .logo-chico svg { width: 48px; height: 48px; }
+.spinner-carga {
+  width: 36px;
+  height: 36px;
+  border: 4px solid rgba(14,165,160,0.2);
+  border-top-color: #0EA5A0;
+  border-radius: 50%;
+  animation: girar-spinner 0.8s linear infinite;
+}
+@keyframes girar-spinner { to { transform: rotate(360deg); } }
 /* Estas pantallas (selector, login, saludo) no tienen tarjeta blanca detras: el texto
    flota directo sobre el nuevo fondo oscuro, asi que usamos las variantes claras. */
 .selector-wrap h1 { font-size: 28px; color: var(--ink-clara); }

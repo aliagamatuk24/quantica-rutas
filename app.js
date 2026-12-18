@@ -2929,6 +2929,38 @@ function irAVistaMapa() {
         }).addTo(mapaLeaflet);
 
                  const conCoords = rutaOrdenada.filter(c => c.lat && c.lng); const puntos = conCoords.map(c => [c.lat, c.lng]);
+
+                 // Si varios clientes caen EXACTAMENTE en el mismo punto (por ejemplo porque
+                 // su direccion no se pudo geocodificar con precision y la app uso un punto
+                 // aproximado), sus pines quedarian apilados uno encima del otro y solo se
+                 // veria el de arriba — dando la sensacion de que la ruta "salta" numeros.
+                 // Para evitarlo, a los que comparten el mismo punto los separamos un poquito
+                 // en circulo (como los aros olimpicos: superpuestos pero cada uno visible y
+                 // tocable) SOLO para dibujar el pin. Esto no cambia el lat/lng real del
+                 // cliente en ningun otro lado de la app (ni en "Ir con navegacion", que usa
+                 // la direccion escrita, no estas coordenadas).
+                 const gruposPorCoord = {};
+                 conCoords.forEach((c, i) => {
+                         const clave = `${c.lat.toFixed(5)},${c.lng.toFixed(5)}`;
+                         if (!gruposPorCoord[clave]) gruposPorCoord[clave] = [];
+                         gruposPorCoord[clave].push(i);
+                 });
+                 const coordsParaPin = conCoords.map(c => ({ lat: c.lat, lng: c.lng }));
+                 Object.values(gruposPorCoord).forEach(indices => {
+                         if (indices.length < 2) return;
+                         const radioMetros = Math.min(8 + (indices.length - 1) * 2, 20);
+                         const latBase = conCoords[indices[0]].lat;
+                         const radioLat = radioMetros / 111320;
+                         const radioLng = radioMetros / (111320 * Math.cos(latBase * Math.PI / 180));
+                         indices.forEach((idx, pos) => {
+                                 const angulo = (2 * Math.PI * pos / indices.length) - Math.PI / 2;
+                                 coordsParaPin[idx] = {
+                                         lat: conCoords[idx].lat + radioLat * Math.sin(angulo),
+                                         lng: conCoords[idx].lng + radioLng * Math.cos(angulo)
+                                 };
+                         });
+                 });
+
         conCoords.forEach((c, i) => {
                 // Bolita verde si el cliente ya fue visitado/gestionado hoy (tiene horaLlegada,
                 // igual que en "completados" de construirRuta()); roja si todavia esta pendiente.
@@ -2941,7 +2973,7 @@ function irAVistaMapa() {
                 // El boton "Continuar desde aqui" solo cambia cual es tu cliente actual en la
                 // pantalla de ruta (indiceClienteActual) — no toca ninguna gestion ya guardada
                 // ni cambia el orden de nadie, asi que se puede usar libremente sin riesgo.
-                L.marker([c.lat, c.lng], { icon: icono }).addTo(mapaLeaflet).bindPopup(`<b>${c.nombre}</b>${c.codigo ? ` <span style="color:#888;">(${c.codigo})</span>` : ''}<br>${c.direccion}<br><span style="font-weight:600; color:${visitado ? '#22C55E' : '#EF4444'};">${visitado ? '✅ Ya gestionado' : '🔴 Pendiente'}</span><br><button class="btn-texto" style="margin-top:6px;" onclick="continuarDesdeCliente('${c.id}')">➡ Continuar desde aquí</button>`);
+                L.marker([coordsParaPin[i].lat, coordsParaPin[i].lng], { icon: icono }).addTo(mapaLeaflet).bindPopup(`<b>${c.nombre}</b>${c.codigo ? ` <span style="color:#888;">(${c.codigo})</span>` : ''}<br>${c.direccion}<br><span style="font-weight:600; color:${visitado ? '#22C55E' : '#EF4444'};">${visitado ? '✅ Ya gestionado' : '🔴 Pendiente'}</span><br><button class="btn-texto" style="margin-top:6px;" onclick="continuarDesdeCliente('${c.id}')">➡ Continuar desde aquí</button>`);
         });
 
                  L.polyline(puntos, { color: '#7C5CFF', weight: 3, dashArray: '6 8' }).addTo(mapaLeaflet);

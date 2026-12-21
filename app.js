@@ -5,6 +5,9 @@
 const CLAVE_ADMIN = "quantica2026"; // Cámbiala luego desde el código si quieres otra clave
 const API = "/api/data";
 const PAIS_GEOCODIFICACION = "us"; // Restringe la busqueda de direcciones a Estados Unidos
+const API_UBICACION = "/api/ubicacion";
+const RADIO_VISITA_METROS = 100; // que tan cerca hay que estar de un cliente para poder marcar su visita
+const INTERVALO_ENVIO_UBICACION_MS = 15000; // cada cuanto mandamos un punto de GPS mientras el manager trabaja su ruta
 
 let estado = { managers: [], clientes: [] };
 let managerActivoId = null;   // manager que está usando la app ahora mismo
@@ -163,6 +166,7 @@ window.addEventListener('DOMContentLoaded', async () => {
 });
 
 function cerrarSesion() {
+    detenerRastreoUbicacion();
     managerActivoId = null;
     mostrarPantalla('pantallaSelector');
 }
@@ -222,7 +226,7 @@ function renderPanelAdmin() {
                     const bloqueado = managersBloqueados.has(m.id);
                     const acciones = bloqueado
                         ? `<span class="fila-manager-meta" style="font-style:italic;">Procesando, un momento…</span>`
-        : `<button class="chip-link" onclick="copiarLink('${link}')">Copiar link</button><button class="btn-chico btn-violeta" onclick="verMiReporte('${m.id}', 'admin')">Reporte</button><button class="btn-chico btn-teal" onclick="abrirModalCartera('${m.id}', '${m.nombre.replace(/'/g,"")}')">+ Cartera</button><button class="btn-chico btn-violeta" onclick="editarCalendarioManager('${m.id}', '${m.nombre.replace(/'/g,"")}')">Calendario</button><button class="btn-chico btn-violeta" onclick="definirPuntoInicio('${m.id}', '${m.nombre.replace(/'/g,"")}')">📍 Punto de inicio</button>${tieneEquipo(m.id) ? `<button class="btn-chico btn-violeta" onclick="verEquipo('${m.id}', 'admin')">Ver equipo</button>` : ''}${m.esOficina ? `<button class="btn-chico btn-ambar" onclick="abrirModalFondo('${m.id}', '${m.nombre.replace(/'/g,"")}')">🖼️ Fondo</button>` : ''}${m.esOficina ? `<button class="btn-chico btn-ambar" onclick="abrirModalFondoVideo('${m.id}', '${m.nombre.replace(/'/g,"")}')">🎬 Video</button>` : ''}${m.esOficina ? `<button class="btn-chico btn-ambar" onclick="abrirModalFondoAudio('${m.id}', '${m.nombre.replace(/'/g,"")}')">🔊 Audio</button>` : ''}<button class="btn-chico btn-ambar" onclick="toggleGrafico3D(this, 'grafico3d-admin-${m.id}', '${m.id}', 'individual')">📊 Ver estadísticas 3D</button><button class="btn-chico btn-ambar" onclick="toggleCilindro3D(this, 'cilindro3d-admin-${m.id}', '${m.id}', 'individual')">🎯 Ver cilindro 3D</button><button class="btn-chico ${m.activo === false ? 'btn-verde' : 'btn-rojo'}" onclick="toggleActivo('${m.id}', ${m.activo === false ? 'true' : 'false'})">${m.activo === false ? 'Activar' : 'Desactivar'}</button><button class="btn-chico btn-vaciar" onclick="vaciarCartera('${m.id}', '${m.nombre.replace(/'/g,"")}')">Borrar</button><button class="btn-chico btn-vaciar" onclick="eliminarManager('${m.id}', '${m.nombre.replace(/'/g,"")}')">Eliminar</button>`;
+        : `<button class="chip-link" onclick="copiarLink('${link}')">Copiar link</button><button class="btn-chico btn-violeta" onclick="verMiReporte('${m.id}', 'admin')">Reporte</button><button class="btn-chico btn-teal" onclick="abrirModalCartera('${m.id}', '${m.nombre.replace(/'/g,"")}')">+ Cartera</button><button class="btn-chico btn-violeta" onclick="editarCalendarioManager('${m.id}', '${m.nombre.replace(/'/g,"")}')">Calendario</button><button class="btn-chico btn-violeta" onclick="definirPuntoInicio('${m.id}', '${m.nombre.replace(/'/g,"")}')">📍 Punto de inicio</button><button class="btn-chico btn-coral" onclick="verUbicacionEnVivo('${m.id}', 'admin')">🛰️ Ver en vivo</button>${tieneEquipo(m.id) ? `<button class="btn-chico btn-violeta" onclick="verEquipo('${m.id}', 'admin')">Ver equipo</button>` : ''}${m.esOficina ? `<button class="btn-chico btn-ambar" onclick="abrirModalFondo('${m.id}', '${m.nombre.replace(/'/g,"")}')">🖼️ Fondo</button>` : ''}${m.esOficina ? `<button class="btn-chico btn-ambar" onclick="abrirModalFondoVideo('${m.id}', '${m.nombre.replace(/'/g,"")}')">🎬 Video</button>` : ''}${m.esOficina ? `<button class="btn-chico btn-ambar" onclick="abrirModalFondoAudio('${m.id}', '${m.nombre.replace(/'/g,"")}')">🔊 Audio</button>` : ''}<button class="btn-chico btn-ambar" onclick="toggleGrafico3D(this, 'grafico3d-admin-${m.id}', '${m.id}', 'individual')">📊 Ver estadísticas 3D</button><button class="btn-chico btn-ambar" onclick="toggleCilindro3D(this, 'cilindro3d-admin-${m.id}', '${m.id}', 'individual')">🎯 Ver cilindro 3D</button><button class="btn-chico ${m.activo === false ? 'btn-verde' : 'btn-rojo'}" onclick="toggleActivo('${m.id}', ${m.activo === false ? 'true' : 'false'})">${m.activo === false ? 'Activar' : 'Desactivar'}</button><button class="btn-chico btn-vaciar" onclick="vaciarCartera('${m.id}', '${m.nombre.replace(/'/g,"")}')">Borrar</button><button class="btn-chico btn-vaciar" onclick="eliminarManager('${m.id}', '${m.nombre.replace(/'/g,"")}')">Eliminar</button>`;
                     return `<div class="fila-manager"><div class="dona" style="${donaEstilo(clientesM)}" title="${porGestionar} por gestionar, ${gestionados} gestionados, ${citas} citas, ${retirados} retirados"></div><div class="fila-manager-info"><span class="fila-manager-nombre">${m.nombre}${m.esOficina ? ' <span class="chip-link" style="cursor:default;">Oficina</span>' : ''}${equipoTxt}${m.activo === false ? ' <span class="chip-link" style="cursor:default;background:#FEE2E2;color:#7A1F1F;">Desactivado</span>' : ''}${semaforoHTML(m, clientesM, 'semaforo-admin-' + m.id)}</span><span class="fila-manager-meta">${gestionados} gestionados - ${porGestionar} por gestionar - ${citas} citas - ${retirados} retirados${supervisorTxt}${puntoInicioTxt}${cargaTxt}</span><span class="fila-manager-meta" style="display:flex;gap:10px;align-items:center;margin-top:4px;flex-wrap:wrap;"><label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" ${m.esOficina ? 'checked' : ''} onchange="toggleEsOficina('${m.id}', this.checked)" ${bloqueado ? 'disabled' : ''}> Es oficina</label><select style="font-size:12px;padding:2px 4px;border-radius:6px;" onchange="asignarSupervisor('${m.id}', this.value)" ${bloqueado ? 'disabled' : ''}><option value="">Sin supervisor</option>${opcionesOficinas}</select>${selectorVencimientoHTML(m.id, m.fechaVencimiento, bloqueado)}</span></div><div class="fila-manager-acciones">${acciones}</div></div><div id="semaforo-admin-${m.id}"></div><div id="grafico3d-admin-${m.id}"></div><div id="cilindro3d-admin-${m.id}"></div>`;
         }).join('');
 }
@@ -874,7 +878,7 @@ function verEquipo(oficinaId, origen) {
                                     const opcionesOficinasSub = candidatosSupervisorPara(m.id).map(o => `<option value="${o.id}" ${m.supervisorId === o.id ? 'selected' : ''}>${o.nombre}</option>`).join('');
                                     const acciones = bloqueado
                                         ? `<span class="fila-manager-meta" style="font-style:italic;">Procesando, un momento…</span>`
-                                        : `<button class="chip-link" onclick="copiarLink('${link}')">Copiar link</button><button class="btn-chico btn-violeta" onclick="verMiReporte('${m.id}', 'equipo')">Reporte</button><button class="btn-chico btn-teal" onclick="abrirModalCartera('${m.id}', '${m.nombre.replace(/'/g,"")}')">+ Cartera</button><button class="btn-chico btn-violeta" onclick="editarCalendarioManager('${m.id}', '${m.nombre.replace(/'/g,"")}')">Calendario</button><button class="btn-chico btn-violeta" onclick="definirPuntoInicio('${m.id}', '${m.nombre.replace(/'/g,"")}')">📍 Punto de inicio</button>${botonVerEquipo}${m.esOficina ? `<button class="btn-chico btn-ambar" onclick="abrirModalFondo('${m.id}', '${m.nombre.replace(/'/g,"")}')">🖼️ Fondo</button>` : ''}${m.esOficina ? `<button class="btn-chico btn-ambar" onclick="abrirModalFondoVideo('${m.id}', '${m.nombre.replace(/'/g,"")}')">🎬 Video</button>` : ''}${m.esOficina ? `<button class="btn-chico btn-ambar" onclick="abrirModalFondoAudio('${m.id}', '${m.nombre.replace(/'/g,"")}')">🔊 Audio</button>` : ''}<button class="btn-chico btn-ambar" onclick="toggleGrafico3D(this, 'grafico3d-equipo-${m.id}', '${m.id}', 'individual')">📊 Ver estadísticas 3D</button><button class="btn-chico btn-ambar" onclick="toggleCilindro3D(this, 'cilindro3d-equipo-${m.id}', '${m.id}', 'individual')">🎯 Ver cilindro 3D</button><button class="btn-chico ${m.activo === false ? 'btn-verde' : 'btn-rojo'}" onclick="toggleActivo('${m.id}', ${m.activo === false ? 'true' : 'false'})">${m.activo === false ? 'Activar' : 'Desactivar'}</button><button class="btn-chico btn-vaciar" onclick="vaciarCartera('${m.id}', '${m.nombre.replace(/'/g,"")}')">Borrar</button><button class="btn-chico btn-vaciar" onclick="eliminarManager('${m.id}', '${m.nombre.replace(/'/g,"")}')">Eliminar</button>`;
+                                        : `<button class="chip-link" onclick="copiarLink('${link}')">Copiar link</button><button class="btn-chico btn-violeta" onclick="verMiReporte('${m.id}', 'equipo')">Reporte</button><button class="btn-chico btn-teal" onclick="abrirModalCartera('${m.id}', '${m.nombre.replace(/'/g,"")}')">+ Cartera</button><button class="btn-chico btn-violeta" onclick="editarCalendarioManager('${m.id}', '${m.nombre.replace(/'/g,"")}')">Calendario</button><button class="btn-chico btn-violeta" onclick="definirPuntoInicio('${m.id}', '${m.nombre.replace(/'/g,"")}')">📍 Punto de inicio</button><button class="btn-chico btn-coral" onclick="verUbicacionEnVivo('${m.id}', 'equipo')">🛰️ Ver en vivo</button>${botonVerEquipo}${m.esOficina ? `<button class="btn-chico btn-ambar" onclick="abrirModalFondo('${m.id}', '${m.nombre.replace(/'/g,"")}')">🖼️ Fondo</button>` : ''}${m.esOficina ? `<button class="btn-chico btn-ambar" onclick="abrirModalFondoVideo('${m.id}', '${m.nombre.replace(/'/g,"")}')">🎬 Video</button>` : ''}${m.esOficina ? `<button class="btn-chico btn-ambar" onclick="abrirModalFondoAudio('${m.id}', '${m.nombre.replace(/'/g,"")}')">🔊 Audio</button>` : ''}<button class="btn-chico btn-ambar" onclick="toggleGrafico3D(this, 'grafico3d-equipo-${m.id}', '${m.id}', 'individual')">📊 Ver estadísticas 3D</button><button class="btn-chico btn-ambar" onclick="toggleCilindro3D(this, 'cilindro3d-equipo-${m.id}', '${m.id}', 'individual')">🎯 Ver cilindro 3D</button><button class="btn-chico ${m.activo === false ? 'btn-verde' : 'btn-rojo'}" onclick="toggleActivo('${m.id}', ${m.activo === false ? 'true' : 'false'})">${m.activo === false ? 'Activar' : 'Desactivar'}</button><button class="btn-chico btn-vaciar" onclick="vaciarCartera('${m.id}', '${m.nombre.replace(/'/g,"")}')">Borrar</button><button class="btn-chico btn-vaciar" onclick="eliminarManager('${m.id}', '${m.nombre.replace(/'/g,"")}')">Eliminar</button>`;
                                     return `<div class="fila-manager"><div class="dona" style="${donaEstilo(clientesM)}" title="${porGestionar} por gestionar, ${gestionados} gestionados, ${citas} citas, ${retirados} retirados"></div><div class="fila-manager-info"><span class="fila-manager-nombre">${m.nombre}${m.esOficina ? ' <span class="chip-link" style="cursor:default;">Oficina</span>' : ''}${m.activo === false ? ' <span class="chip-link" style="cursor:default;background:#FEE2E2;color:#7A1F1F;">Desactivado</span>' : ''}${semaforoHTML(m, clientesM, 'semaforo-equipo-' + m.id)}</span><span class="fila-manager-meta">${clientesM.length} clientes - ${gestionados} gestionados - ${porGestionar} por gestionar - ${citas} citas - ${retirados} retirados${cargaTxtEquipo}${subEquipoTxt}</span><span class="fila-manager-meta" style="display:flex;gap:10px;align-items:center;margin-top:4px;flex-wrap:wrap;"><label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" ${m.esOficina ? 'checked' : ''} onchange="toggleEsOficina('${m.id}', this.checked)" ${bloqueado ? 'disabled' : ''}> Es oficina</label><select style="font-size:12px;padding:2px 4px;border-radius:6px;" onchange="asignarSupervisor('${m.id}', this.value)" ${bloqueado ? 'disabled' : ''}><option value="">Sin supervisor</option>${opcionesOficinasSub}</select>${selectorVencimientoHTML(m.id, m.fechaVencimiento, bloqueado)}</span></div><div class="fila-manager-acciones">${acciones}</div></div><div id="semaforo-equipo-${m.id}"></div><div id="grafico3d-equipo-${m.id}"></div><div id="cilindro3d-equipo-${m.id}"></div>`;
                     }).join('');
 
@@ -2483,6 +2487,7 @@ async function iniciarJornada() {
     }
     await construirRuta(manager);
     mostrarPantalla('pantallaRuta');
+    iniciarRastreoUbicacion();
 }
 
 function huboVisitaAyer() { return false; } // simplificado para Fase 1
@@ -2500,6 +2505,65 @@ function obtenerUbicacion() {
                 );
     });
 }
+
+// ============================================================
+// UBICACION EN VIVO (mientras el manager tiene la app abierta trabajando su ruta)
+// ============================================================
+// No usamos la ubicacion "en vivo" para armar ni reordenar la ruta (eso sigue
+// siendo siempre el punto de inicio fijo + el orden ya guardado, como antes). Esto
+// es solo para que Omar/el supervisor puedan ver en un mapa por donde anda el
+// manager en este momento, y para poder exigir cercania real al marcar una visita.
+let watchIdUbicacion = null;
+let ultimoEnvioUbicacionMs = 0;
+let siguiendoRutaActiva = false; // true mientras el manager esta trabajando su jornada
+
+function enviarPuntoUbicacion(lat, lng) {
+    // "Dispara y olvida": si falla (sin señal, etc.) no pasa nada grave, se perdio
+    // nomas ese punto puntual del recorrido — el siguiente que se mande seguira
+    // funcionando normal. Nunca debe poder afectar ni bloquear el uso de la app.
+    fetch(API_UBICACION, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ managerId: managerActivoId, lat, lng })
+    }).catch(() => {});
+}
+
+function iniciarRastreoUbicacion() {
+    if (!navigator.geolocation || watchIdUbicacion !== null) return;
+    siguiendoRutaActiva = true;
+    watchIdUbicacion = navigator.geolocation.watchPosition(
+          pos => {
+                const ahora = Date.now();
+                // El GPS del celular puede avisar cambios varias veces por segundo;
+                // solo mandamos un punto cada INTERVALO_ENVIO_UBICACION_MS para no
+                // gastar datos/bateria de mas ni llenar el servidor de puntos.
+                if (ahora - ultimoEnvioUbicacionMs < INTERVALO_ENVIO_UBICACION_MS) return;
+                ultimoEnvioUbicacionMs = ahora;
+                if (document.hidden) return; // app en segundo plano: no mandamos (ver nota abajo)
+                enviarPuntoUbicacion(pos.coords.latitude, pos.coords.longitude);
+          },
+          () => {}, // si no hay permiso o falla, simplemente no se manda ubicacion (no rompe nada mas)
+          { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 }
+    );
+}
+
+function detenerRastreoUbicacion() {
+    siguiendoRutaActiva = false;
+    if (watchIdUbicacion !== null && navigator.geolocation) {
+          navigator.geolocation.clearWatch(watchIdUbicacion);
+    }
+    watchIdUbicacion = null;
+}
+
+// El rastreo "en vivo" solo tiene sentido mientras la pantalla de la app esta
+// realmente abierta y visible (ver aviso que se le dio a Omar: en un celular, el
+// navegador deja de poder usar el GPS en cuanto la pantalla se bloquea o se cambia
+// de app). Cuando vuelve a quedar visible, retomamos mandando puntos enseguida.
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && siguiendoRutaActiva) {
+          ultimoEnvioUbicacionMs = 0; // para que mande un punto fresco apenas vuelva
+    }
+});
 
 // Mejora una ruta ya armada (por "vecino mas cercano") deshaciendo cruces obvios en
 // el camino, sin mover el punto de partida ni agregar/quitar clientes: solo cambia
@@ -2714,7 +2778,7 @@ function renderClienteActual() {
   const c = rutaOrdenada[indiceClienteActual];
     const yaCompletado = !!c.horaLlegada;
     const etiquetas = { activo: '✅ Sigue activa', cita: '🟡 Cita efectiva', retirado: '🔴 No volver', no_atendio: '⚪ No atendió a la cita' };
-    cont.innerHTML = `<div class="tarjeta-cliente"><span class="numero-visita">${yaCompletado ? `Cliente visitado · ${etiquetas[c.estatus] || ''}` : `Visita ${indiceClienteActual + 1} de ${rutaOrdenada.length}`}</span><div class="nombre-cliente">${c.nombre}</div>${c.codigo ? `<div class="direccion-cliente">🔖 Código: ${c.codigo}</div>` : ''}<div class="direccion-cliente">📍 ${c.direccion}${c.telefono ? ' · 📞 ' + c.telefono : ''}</div>${c.observaciones ? `<div class="direccion-cliente">📝 ${c.observaciones}</div>` : ''}<a class="btn btn-teal" style="display:block; margin-bottom:14px; text-decoration:none;" href="https://www.google.com/maps/dir/?api=1&destination=${c.direccion?encodeURIComponent(c.direccion):`${c.lat},${c.lng}`}" target="_blank">🧭 Ir con navegación</a><div class="opciones-visita"><button class="btn btn-verde" onclick="marcarEstatus('activo')">${yaCompletado ? 'Cambiar a: sigue activa' : 'Sigue activa'}</button><button class="btn btn-coral" onclick="marcarEstatus('no_atendio')">${yaCompletado ? 'Cambiar a: no atendió a la cita' : '⚪ No atendió a la cita'}</button><button class="btn btn-rojo" onclick="confirmarRetiro()">${yaCompletado ? 'Cambiar a: no volver' : 'No volver'}</button><button class="btn btn-ambar" onclick="abrirCalendarioYAgendar()">${yaCompletado ? 'Cambiar a: cita efectiva' : 'Cita efectiva'}</button></div><button class="btn-texto" onclick="toggleNotas()">📝 Notas (teléfono, observaciones)</button><div id="notasWrap"></div><div id="formCitaWrap"></div>${yaCompletado ? `<button class="btn-texto" style="color:var(--rojo);" onclick="borrarGestionCliente('${c.id}','ruta')">🗑️ Borrar gestión</button>` : ''}<div class="fila-2" style="margin-top:14px;">${hayAnterior ? `<button class="btn-texto" onclick="clienteAnterior()">⬅ Anterior</button>` : '<span></span>'}<button class="btn-texto" onclick="clienteSiguiente()">${yaCompletado ? 'Siguiente ➡' : 'Saltar, ver siguiente ➡'}</button></div></div>`;
+    cont.innerHTML = `<div class="tarjeta-cliente"><span class="numero-visita">${yaCompletado ? `Cliente visitado · ${etiquetas[c.estatus] || ''}` : `Visita ${indiceClienteActual + 1} de ${rutaOrdenada.length}`}</span><div class="nombre-cliente">${c.nombre}</div>${c.codigo ? `<div class="direccion-cliente">🔖 Código: ${c.codigo}</div>` : ''}<div class="direccion-cliente">📍 ${c.direccion}${c.telefono ? ' · 📞 ' + c.telefono : ''}</div>${c.observaciones ? `<div class="direccion-cliente">📝 ${c.observaciones}</div>` : ''}<a class="btn btn-teal" style="display:block; margin-bottom:14px; text-decoration:none;" href="https://www.google.com/maps/dir/?api=1&destination=${c.direccion?encodeURIComponent(c.direccion):`${c.lat},${c.lng}`}" target="_blank">🧭 Ir con navegación</a><div class="opciones-visita"><button class="btn btn-verde" onclick="marcarEstatus('activo')">${yaCompletado ? 'Cambiar a: sigue activa' : 'Sigue activa'}</button><button class="btn btn-coral" onclick="marcarEstatus('no_atendio')">${yaCompletado ? 'Cambiar a: no atendió a la cita' : '⚪ No atendió a la cita'}</button><button class="btn btn-rojo" onclick="confirmarRetiro()">${yaCompletado ? 'Cambiar a: no volver' : 'No volver'}</button><button class="btn btn-ambar" onclick="abrirCalendarioYAgendar()">${yaCompletado ? 'Cambiar a: cita efectiva' : 'Cita efectiva'}</button></div><button class="btn-texto" onclick="toggleNotas()">📝 Notas (teléfono, observaciones)</button><div id="notasWrap"></div><div id="formCitaWrap"></div><div id="bloqueoUbicacionWrap"></div>${yaCompletado ? `<button class="btn-texto" style="color:var(--rojo);" onclick="borrarGestionCliente('${c.id}','ruta')">🗑️ Borrar gestión</button>` : ''}<div class="fila-2" style="margin-top:14px;">${hayAnterior ? `<button class="btn-texto" onclick="clienteAnterior()">⬅ Anterior</button>` : '<span></span>'}<button class="btn-texto" onclick="clienteSiguiente()">${yaCompletado ? 'Siguiente ➡' : 'Saltar, ver siguiente ➡'}</button></div></div>`;
 }
 
 function clienteAnterior() {
@@ -2811,8 +2875,30 @@ function confirmarRetiro() {
     }
 }
 
-async function marcarEstatus(tipo) {
+// Antes de dejar marcar un resultado, confirmamos que el manager esta realmente
+// cerca de la direccion del cliente (usando su GPS en ese momento), para que no se
+// puedan marcar visitas sin haber ido. Si el cliente no tiene coordenadas guardadas
+// no hay con que comparar, asi que en ese caso se deja pasar igual que antes.
+// "opciones.forzado" se usa UNICAMENTE desde el atajo "vi en Google que es
+// descartable" (confirmarDescarteRemoto), despues de que el manager ya escribio su
+// nota — ahi se salta este chequeo a proposito.
+async function marcarEstatus(tipo, opciones = {}) {
     const c = rutaOrdenada[indiceClienteActual];
+
+    // "cita" (Cita efectiva) queda afuera de este chequeo a proposito: agendar una
+    // cita se puede conseguir por telefono, sin que el manager tenga que estar
+    // parado en la direccion — a diferencia de "sigue activa"/"no atendio"/"no
+    // volver", que si describen algo que paso en persona en la puerta.
+    if (!opciones.forzado && tipo !== 'cita' && c.lat && c.lng) {
+          const miUbicacion = await obtenerUbicacion();
+          const distanciaM = miUbicacion ? distanciaKm(miUbicacion.lat, miUbicacion.lng, c.lat, c.lng) * 1000 : null;
+          if (distanciaM === null || distanciaM > RADIO_VISITA_METROS) {
+                mostrarBloqueoPorUbicacion(tipo, distanciaM);
+                return;
+          }
+    }
+    ocultarBloqueoPorUbicacion();
+
     const horaTexto = horaAhora();
     const fechaISO = new Date().toISOString();
     const citaFecha = tipo === 'cita' ? (document.getElementById('citaFecha')?.value || '') : undefined;
@@ -2836,6 +2922,9 @@ async function marcarEstatus(tipo) {
           copiaLocal.citaTelefono = citaTelefono;
           copiaLocal.citaObservaciones = citaObservaciones;
     }
+    if (opciones.notaDescarte) {
+          copiaLocal.observaciones = `[Descartado sin visita] ${opciones.notaDescarte}` + (c.observaciones ? ` — ${c.observaciones}` : '');
+    }
     rutaOrdenada[idxRuta] = copiaLocal;
     indiceClienteActual++;
     renderClienteActual();
@@ -2850,6 +2939,9 @@ async function marcarEstatus(tipo) {
                     clienteReal.citaHora = citaHora;
                     clienteReal.citaTelefono = citaTelefono;
                     clienteReal.citaObservaciones = citaObservaciones;
+          }
+          if (opciones.notaDescarte) {
+                    clienteReal.observaciones = `[Descartado sin visita] ${opciones.notaDescarte}` + (clienteReal.observaciones && !clienteReal.observaciones.startsWith('[Descartado sin visita]') ? ` — ${clienteReal.observaciones}` : '');
           }
     });
 
@@ -2870,6 +2962,44 @@ async function marcarEstatus(tipo) {
           const idxAhora = rutaOrdenada.findIndex(x => x.id === c.id);
           if (idxAhora !== -1) rutaOrdenada[idxAhora] = actualizado;
     }
+}
+
+// Pantallita que aparece dentro de la tarjeta del cliente cuando no se pudo
+// confirmar que el manager esta cerca (muy lejos, GPS apagado/sin permiso, o sin
+// señal). Da dos salidas: reintentar (por si el GPS solo necesitaba un momento
+// para ubicarse bien) o el atajo de descartar sin haber ido.
+function mostrarBloqueoPorUbicacion(tipo, distanciaM) {
+    const wrap = document.getElementById('bloqueoUbicacionWrap');
+    if (!wrap) return;
+    const texto = (typeof distanciaM === 'number')
+          ? `Estás a ${distanciaM >= 1000 ? (distanciaM/1000).toFixed(1) + ' km' : Math.round(distanciaM) + ' m'} de esta dirección.`
+          : 'No pudimos confirmar tu ubicación (revisa que el permiso de ubicación esté activado).';
+    wrap.innerHTML = `<div class="tarjeta" style="border:2px solid var(--rojo);"><p style="font-weight:600; margin:0 0 8px;">📍 Para marcar esta visita necesitas estar cerca de la dirección</p><p class="texto-suave" style="margin:0 0 10px;">${texto} Acércate un poco más o inténtalo de nuevo.</p><div class="fila-2"><button class="btn-chico btn-teal" onclick="marcarEstatus('${tipo}')">🔄 Reintentar</button><button class="btn-chico btn-ambar" onclick="mostrarFormularioDescarte('${tipo}')">🧭 Vi en Google que es descartable</button></div></div>`;
+}
+
+function ocultarBloqueoPorUbicacion() {
+    const wrap = document.getElementById('bloqueoUbicacionWrap');
+    if (wrap) wrap.innerHTML = '';
+}
+
+// Atajo para cuando el manager, SIN ir fisicamente, ya pudo ver (por ejemplo en
+// Google Maps/Street View) que esa direccion no vale la pena visitar (lote vacio,
+// es un negocio, casa demolida, etc.). Pide una nota corta obligatoria para que
+// quede registrado el motivo (se guarda en las Observaciones del cliente, asi que
+// aparece en el Excel de siempre) y marca al cliente como "No volver".
+function mostrarFormularioDescarte(tipo) {
+    const wrap = document.getElementById('bloqueoUbicacionWrap');
+    if (!wrap) return;
+    wrap.innerHTML = `<div class="tarjeta" style="border:2px solid var(--ambar);"><p style="font-weight:600; margin:0 0 8px;">🧭 Vi en Google que es descartable</p><p class="texto-suave" style="margin:0 0 8px;">Escribe en una línea por qué (ej. "lote vacío", "es un negocio", "casa demolida"). Esto queda guardado para que el administrador lo pueda revisar.</p><textarea id="notaDescarteTexto" class="input" rows="2" placeholder="Motivo..."></textarea><div class="fila-2" style="margin-top:10px;"><button class="btn-chico" style="background:#eee;" onclick="ocultarBloqueoPorUbicacion()">Cancelar</button><button class="btn-chico btn-rojo" onclick="confirmarDescarteRemoto()">Confirmar descarte</button></div></div>`;
+}
+
+function confirmarDescarteRemoto() {
+    const texto = (document.getElementById('notaDescarteTexto')?.value || '').trim();
+    if (!texto) {
+          alert('Escribe una nota corta del motivo antes de confirmar.');
+          return;
+    }
+    marcarEstatus('retirado', { forzado: true, notaDescarte: texto });
 }
 
 // Borra la gestion ya puesta a un cliente y lo deja "pendiente" otra vez, como si
@@ -2982,6 +3112,140 @@ function irAVistaMapa() {
 }
 
 function volverAVistaRuta() { mostrarPantalla('pantallaRuta'); }
+
+// ============================================================
+// ADMIN/SUPERVISOR — UBICACION EN VIVO DE UN MANAGER
+// ============================================================
+// Muestra, en un mapa, la ruta de ese manager (igual que irAVistaMapa, incluyendo
+// el mismo arreglo de "separar en circulo" cuando varias casas comparten la misma
+// coordenada) MAS un punto de su posicion actual y una linea de OTRO color con su
+// recorrido reciente, actualizandose solos cada varios segundos mientras esta
+// pantalla este abierta. Esto NUNCA toca ni recalcula la ruta del manager — es
+// solo para mirar, en tiempo real, por donde anda.
+let origenUbicacionVivo = null;
+let intervaloUbicacionVivo = null;
+let mapaUbicacionVivoLeaflet = null;
+let marcadorUbicacionVivoActual = null;
+let lineaUbicacionVivoRecorrido = null;
+const INTERVALO_REFRESCO_UBICACION_VIVO_MS = 12000;
+
+function clientesConRutaDe(managerId) {
+    // Mismo criterio de "pendientes" que usa construirRuta(), para que el mapa en
+    // vivo muestre exactamente los mismos numeros que ve el manager en su celular.
+    return estado.clientes
+          .filter(c => c.managerId === managerId && c.estatus !== 'retirado' && !c.horaLlegada && c.lat && c.lng)
+          .sort((a, b) => (a.ordenRuta ?? 9e9) - (b.ordenRuta ?? 9e9));
+}
+
+async function verUbicacionEnVivo(managerId, origen) {
+    origenUbicacionVivo = origen;
+    const manager = estado.managers.find(m => m.id === managerId);
+    document.getElementById('ubicacionVivoNombre').textContent = manager ? manager.nombre : 'Manager';
+    document.getElementById('ubicacionVivoEstado').textContent = 'Ubicación en vivo — buscando…';
+    mostrarPantalla('pantallaUbicacionVivo');
+
+    setTimeout(() => {
+          if (mapaUbicacionVivoLeaflet) { mapaUbicacionVivoLeaflet.remove(); mapaUbicacionVivoLeaflet = null; }
+          marcadorUbicacionVivoActual = null;
+          lineaUbicacionVivoRecorrido = null;
+
+          mapaUbicacionVivoLeaflet = L.map('mapaUbicacionVivo');
+          L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap' }).addTo(mapaUbicacionVivoLeaflet);
+
+          const clientesConRuta = clientesConRutaDe(managerId);
+          const puntos = clientesConRuta.map(c => [c.lat, c.lng]);
+
+          // Mismo arreglo "en circulo" que irAVistaMapa() para cuando varios clientes
+          // comparten exactamente el mismo punto (ver nota ahi mismo).
+          const gruposPorCoord = {};
+          clientesConRuta.forEach((c, i) => {
+                const clave = `${c.lat.toFixed(5)},${c.lng.toFixed(5)}`;
+                if (!gruposPorCoord[clave]) gruposPorCoord[clave] = [];
+                gruposPorCoord[clave].push(i);
+          });
+          const coordsParaPin = clientesConRuta.map(c => ({ lat: c.lat, lng: c.lng }));
+          Object.values(gruposPorCoord).forEach(indices => {
+                if (indices.length < 2) return;
+                const radioMetros = Math.min(8 + (indices.length - 1) * 2, 20);
+                const latBase = clientesConRuta[indices[0]].lat;
+                const radioLat = radioMetros / 111320;
+                const radioLng = radioMetros / (111320 * Math.cos(latBase * Math.PI / 180));
+                indices.forEach((idx, pos) => {
+                      const angulo = (2 * Math.PI * pos / indices.length) - Math.PI / 2;
+                      coordsParaPin[idx] = {
+                            lat: clientesConRuta[idx].lat + radioLat * Math.sin(angulo),
+                            lng: clientesConRuta[idx].lng + radioLng * Math.cos(angulo)
+                      };
+                });
+          });
+          clientesConRuta.forEach((c, i) => {
+                const icono = L.divIcon({ className: '', html: `<div class="numero-pin">${i + 1}</div>`, iconSize: [30, 30] });
+                L.marker([coordsParaPin[i].lat, coordsParaPin[i].lng], { icon: icono }).addTo(mapaUbicacionVivoLeaflet)
+                      .bindPopup(`<b>${c.nombre}</b><br>${c.direccion}`);
+          });
+          if (puntos.length > 1) L.polyline(puntos, { color: '#7C5CFF', weight: 3, dashArray: '6 8' }).addTo(mapaUbicacionVivoLeaflet);
+          if (puntos.length > 0) mapaUbicacionVivoLeaflet.fitBounds(puntos, { padding: [30, 30] });
+          else mapaUbicacionVivoLeaflet.setView([0, 0], 2);
+
+          actualizarUbicacionVivoEnMapa(managerId);
+    }, 50);
+
+    if (intervaloUbicacionVivo) clearInterval(intervaloUbicacionVivo);
+    intervaloUbicacionVivo = setInterval(() => actualizarUbicacionVivoEnMapa(managerId), INTERVALO_REFRESCO_UBICACION_VIVO_MS);
+}
+
+// Trae la posicion actual + recorrido de hoy de ese manager y los dibuja/actualiza
+// en el mapa (punto de otro color para la posicion actual, linea naranja para el
+// recorrido — bien distinta de la linea morada punteada, que es la ruta planeada).
+async function actualizarUbicacionVivoEnMapa(managerId) {
+    if (!mapaUbicacionVivoLeaflet) return;
+    let datos;
+    try {
+          const r = await fetch(`${API_UBICACION}?managerId=${encodeURIComponent(managerId)}`);
+          datos = await r.json();
+    } catch (e) {
+          return; // sin señal ahora mismo: se intenta de nuevo en el proximo refresco, no rompe nada
+    }
+    if (!mapaUbicacionVivoLeaflet) return; // la pantalla se pudo haber cerrado mientras esperabamos la respuesta
+
+    const estadoTxt = document.getElementById('ubicacionVivoEstado');
+    if (datos && datos.actual) {
+          const minutos = Math.round((Date.now() - new Date(datos.actual.ts).getTime()) / 60000);
+          if (estadoTxt) estadoTxt.textContent = minutos <= 1 ? 'Ubicación en vivo — actualizado recién' : `Ubicación en vivo — hace ${minutos} min`;
+
+          const posActual = [datos.actual.lat, datos.actual.lng];
+          if (!marcadorUbicacionVivoActual) {
+                const iconoVivo = L.divIcon({ className: '', html: `<div class="punto-ubicacion-vivo"></div>`, iconSize: [22, 22] });
+                marcadorUbicacionVivoActual = L.marker(posActual, { icon: iconoVivo, zIndexOffset: 1000 }).addTo(mapaUbicacionVivoLeaflet).bindPopup('Posición actual');
+          } else {
+                marcadorUbicacionVivoActual.setLatLng(posActual);
+          }
+    } else {
+          if (estadoTxt) estadoTxt.textContent = 'Todavía no hay ubicación reciente de este manager (no tiene la app abierta ahora mismo).';
+    }
+
+    if (datos && Array.isArray(datos.recorrido) && datos.recorrido.length > 1) {
+          const puntosRecorrido = datos.recorrido.map(p => [p.lat, p.lng]);
+          if (!lineaUbicacionVivoRecorrido) {
+                lineaUbicacionVivoRecorrido = L.polyline(puntosRecorrido, { color: '#F59E0B', weight: 4 }).addTo(mapaUbicacionVivoLeaflet);
+          } else {
+                lineaUbicacionVivoRecorrido.setLatLngs(puntosRecorrido);
+          }
+    }
+}
+
+function volverDeUbicacionVivo() {
+    if (intervaloUbicacionVivo) { clearInterval(intervaloUbicacionVivo); intervaloUbicacionVivo = null; }
+    if (mapaUbicacionVivoLeaflet) { mapaUbicacionVivoLeaflet.remove(); mapaUbicacionVivoLeaflet = null; }
+    marcadorUbicacionVivoActual = null;
+    lineaUbicacionVivoRecorrido = null;
+    if (origenUbicacionVivo === 'equipo') {
+          mostrarPantalla('pantallaEquipo');
+    } else {
+          renderPanelAdmin();
+          mostrarPantalla('pantallaAdmin');
+    }
+}
 
 // Deja que el manager, viendo el mapa con toda su ruta del dia, elija manualmente
 // desde cual cliente quiere seguir trabajando (por ejemplo si ya lo atendio por su

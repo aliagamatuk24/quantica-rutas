@@ -275,6 +275,21 @@
   </header>
   <div id="mapaGrande" class="mapa-grande"></div>
 </div>
+
+<!-- PANTALLA: ADMIN/SUPERVISOR - UBICACION EN VIVO DE UN MANAGER -->
+<div id="pantallaUbicacionVivo" class="pantalla">
+  <header class="topbar topbar-violeta">
+    <div class="topbar-title">
+      <span class="topbar-emoji">🛰️</span>
+      <div>
+        <h2 id="ubicacionVivoNombre">Manager</h2>
+        <p id="ubicacionVivoEstado">Ubicación en vivo</p>
+      </div>
+    </div>
+    <button class="btn-icono" onclick="volverDeUbicacionVivo()" title="Cerrar">✕</button>
+  </header>
+  <div id="mapaUbicacionVivo" class="mapa-grande"></div>
+</div>
   <!-- PANTALLA: MANAGER - MI REPORTE -->
   <div id="pantallaReporteManager" class="pantalla">
       <header class="topbar topbar-violeta">
@@ -355,6 +370,6 @@
 <!-- Chart.js: graficos de barras y de linea, para el tablero "Modo pantalla grande"
      (distribucion por dia de semana y curva de avance en el tiempo). -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-<script src="app.js?v=34"></script>
+<script src="app.js?v=36"></script>
 </body>
 </html>

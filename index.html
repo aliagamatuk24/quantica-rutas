@@ -239,6 +239,7 @@
       <button id="btnMiFondoVideo" class="btn-chico btn-ambar" style="display:none;flex:1;" onclick="abrirModalFondoVideoPropio()">🎬 Video</button>
       <button id="btnMiFondoAudio" class="btn-chico btn-ambar" style="display:none;flex:1;" onclick="abrirModalFondoAudioPropio()">🔊 Audio</button>
     </div>
+    <button class="btn-texto" style="margin-top:8px;" onclick="cerrarSesion()">Cerrar sesión</button>
   </div>
 </div>
 
@@ -253,6 +254,7 @@
     </div>
     <button class="btn-icono" onclick="irAVistaMapa()" title="Ver mapa completo">🗺️</button>
     <button class="btn-icono" onclick="verMiReporte(null, 'ruta')" title="Ver mi cartera">📋</button>
+    <button class="btn-icono" onclick="cerrarSesion()" title="Cerrar sesión">⏻</button>
   </header>
 
   <div class="barra-progreso-wrap">
@@ -263,6 +265,7 @@
     <span id="badgeUbicacionManager" class="badge-ubicacion badge-ubicacion-pendiente"></span>
     <button id="btnReintentarUbicacion" class="btn-chico btn-rojo" style="display:none" onclick="reintentarUbicacion()">🔄 Reintentar</button>
   </div>
+  <div id="instruccionesUbicacionManager" class="instrucciones-ubicacion" style="display:none"></div>
 
   <div id="contenidoRuta" class="contenido"></div>
 </div>
@@ -379,6 +382,6 @@
 <!-- Chart.js: graficos de barras y de linea, para el tablero "Modo pantalla grande"
      (distribucion por dia de semana y curva de avance en el tiempo). -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-<script src="app.js?v=40"></script>
+<script src="app.js?v=41"></script>
 </body>
 </html>

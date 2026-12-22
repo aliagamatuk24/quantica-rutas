@@ -289,6 +289,10 @@
     <button class="btn-icono" onclick="volverDeUbicacionVivo()" title="Cerrar">✕</button>
   </header>
   <div id="mapaUbicacionVivo" class="mapa-grande"></div>
+  <div class="control-direccion-vivo">
+    <button class="btn-chico btn-coral" onclick="verDireccionAproximada()">📍 Ver dirección aproximada</button>
+    <div id="direccionVivoResultado"></div>
+  </div>
 </div>
   <!-- PANTALLA: MANAGER - MI REPORTE -->
   <div id="pantallaReporteManager" class="pantalla">
@@ -370,6 +374,6 @@
 <!-- Chart.js: graficos de barras y de linea, para el tablero "Modo pantalla grande"
      (distribucion por dia de semana y curva de avance en el tiempo). -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-<script src="app.js?v=37"></script>
+<script src="app.js?v=38"></script>
 </body>
 </html>

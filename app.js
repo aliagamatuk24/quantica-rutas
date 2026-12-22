@@ -64,6 +64,50 @@ function mostrarPantalla(id) {
 function mostrarModal(id) { document.getElementById(id).classList.add('activo'); }
 function cerrarModal(id) { document.getElementById(id).classList.remove('activo'); }
 
+// ============================================================
+// BOTON "ATRAS" DEL CELULAR: ya NO debe cerrar la app
+// ============================================================
+// Como las "pantallas" de esta app son solo mostrar/ocultar partes de la misma
+// pagina (nunca se navega a una pagina nueva), el navegador no tenia ningun
+// "paso anterior" guardado: el PRIMER toque del boton "Atras" (o el gesto de
+// volver) sacaba al manager directo de la app, sin importar en que pantalla
+// estuviera. Omar pidio que la app se quede abierta y que solo se cierre con
+// un boton explicito ("Cerrar sesión"). Truco estandar para lograrlo:
+// guardamos siempre una entrada "de mas" en el historial del navegador; cada
+// vez que se dispara el aviso de "atras" (evento popstate), en vez de dejar
+// que la app se cierre, hacemos lo mismo que ya hace el boton "✕"/"Cerrar"
+// visible de esa pantalla (si lo tiene) y volvemos a agregar la entrada "de
+// mas" para que el truco siga funcionando la proxima vez. Si la pantalla
+// actual no tiene una accion de "volver" propia (ej. la ruta de trabajo, o el
+// saludo inicial), "Atras" simplemente no hace nada: asi la app nunca se
+// cierra sola, solo con el boton explicito de "Cerrar sesión".
+const accionAlApretarAtras = {
+    pantallaLoginAdmin: () => mostrarPantalla('pantallaSelector'),
+    pantallaAdmin: () => cerrarSesion(),
+    pantallaEquipo: () => volverDeEquipo(),
+    pantallaMapaCompleto: () => volverAVistaRuta(),
+    pantallaUbicacionVivo: () => volverDeUbicacionVivo(),
+    pantallaReporteManager: () => volverDeReporte(),
+    pantallaTablero: () => volverDeTablero(),
+};
+
+function pantallaActivaId() {
+    const el = document.querySelector('.pantalla.activa');
+    return el ? el.id : null;
+}
+
+function iniciarControlBotonAtras() {
+    if (typeof history === 'undefined' || !history.pushState) return; // sin soporte de historial: no se activa el truco, pero tampoco rompe nada
+    history.pushState({ quanticaRutasAncla: true }, '');
+    window.addEventListener('popstate', () => {
+          const idActual = pantallaActivaId();
+          const accion = accionAlApretarAtras[idActual];
+          history.pushState({ quanticaRutasAncla: true }, '');
+          if (accion) accion();
+    });
+}
+iniciarControlBotonAtras();
+
 function distanciaKm(lat1, lon1, lat2, lon2) {
     const R = 6371;
     const dLat = (lat2 - lat1) * Math.PI / 180;
@@ -2569,6 +2613,46 @@ let siguiendoRutaActiva = false; // true mientras el manager esta trabajando su 
 let estadoUbicacionTracking = 'pendiente';
 let ultimoEstadoUbicacionReportado = null; // evita mandar el mismo estado dos veces seguidas al servidor
 
+// Detecta si el celular es iPhone/iPad o Android a partir del propio navegador
+// (esto SI se puede saber desde una pagina web). Con eso le mostramos a cada
+// manager los pasos EXACTOS para activar la ubicacion en SU tipo de celular,
+// en vez de un texto generico. Lo que no se puede hacer desde una pagina web
+// (en ningun celular) es abrir nosotros mismos la app de Configuracion en la
+// pantalla exacta — eso esta bloqueado por seguridad en todos los navegadores
+// y solo lo pueden hacer las apps instaladas desde la tienda de aplicaciones.
+function detectarPlataforma() {
+    const ua = (navigator.userAgent || '') + ' ' + (navigator.platform || '');
+    if (/iphone|ipad|ipod/i.test(ua)) return 'ios';
+    if (/android/i.test(ua)) return 'android';
+    return 'otro';
+}
+
+function pasosUbicacionBloqueada() {
+    const plataforma = detectarPlataforma();
+    if (plataforma === 'ios') {
+          return [
+                '1. Abre "Ajustes" en tu celular.',
+                '2. Toca "Privacidad y seguridad".',
+                '3. Toca "Localización".',
+                '4. Busca "Safari" (o el navegador que uses) en la lista y tócalo.',
+                '5. Elige "Mientras se usa la app".',
+                '6. Cierra esta app por completo y vuelve a abrirla.',
+          ];
+    }
+    if (plataforma === 'android') {
+          return [
+                '1. Abre Chrome.',
+                '2. Toca los tres puntos (arriba a la derecha) y luego "Configuración".',
+                '3. Toca "Configuración del sitio".',
+                '4. Toca "Ubicación".',
+                '5. Busca "quantica-rutas.netlify.app" en bloqueados y tócalo.',
+                '6. Cambia el permiso a "Permitir".',
+                '7. Cierra esta app por completo y vuelve a abrirla.',
+          ];
+    }
+    return ['Busca en la configuración de tu navegador los "permisos del sitio" y activa el permiso de Ubicación para esta página.'];
+}
+
 function actualizarBadgeUbicacion() {
     const el = document.getElementById('badgeUbicacionManager');
     if (!el) return;
@@ -2583,6 +2667,19 @@ function actualizarBadgeUbicacion() {
     const btn = document.getElementById('btnReintentarUbicacion');
     if (btn) {
           btn.style.display = (estadoUbicacionTracking === 'bloqueado' || estadoUbicacionTracking === 'error') ? 'inline-block' : 'none';
+    }
+    const instr = document.getElementById('instruccionesUbicacionManager');
+    if (instr) {
+          if (estadoUbicacionTracking === 'bloqueado') {
+                instr.innerHTML = pasosUbicacionBloqueada().map(p => `<div>${p}</div>`).join('');
+                instr.style.display = '';
+          } else if (estadoUbicacionTracking === 'error') {
+                instr.innerHTML = '<div>No se pudo obtener tu ubicación. Revisa que el GPS de tu celular esté activado y que tengas señal, y toca "Reintentar".</div>';
+                instr.style.display = '';
+          } else {
+                instr.innerHTML = '';
+                instr.style.display = 'none';
+          }
     }
 }
 

@@ -8,6 +8,8 @@ const PAIS_GEOCODIFICACION = "us"; // Restringe la busqueda de direcciones a Est
 const API_UBICACION = "/api/ubicacion";
 const RADIO_VISITA_METROS = 100; // que tan cerca hay que estar de un cliente para poder marcar su visita
 const INTERVALO_ENVIO_UBICACION_MS = 15000; // cada cuanto mandamos un punto de GPS mientras el manager trabaja su ruta
+const UMBRAL_PARADA_MINUTOS = 5; // a partir de cuantos minutos quietos en un mismo lugar contamos "una parada"
+const RADIO_CLUSTER_PARADA_METROS = 45; // que tan lejos se puede mover el GPS (margen de error) y seguir contando como "la misma parada"
 
 let estado = { managers: [], clientes: [] };
 let managerActivoId = null;   // manager que está usando la app ahora mismo
@@ -2334,6 +2336,8 @@ async function construirYDescargarExcel(managers, nombreArchivoBase, tituloGrupa
                                     'Telefono cita': c.citaTelefono || '',
                                     'Observaciones cita': c.citaObservaciones || '',
                                     'Hora de visita': c.horaLlegada || '',
+                                    'Hora de llegada aprox.': c.horaEntradaAprox ? formatearSoloHora(c.horaEntradaAprox) : '',
+                                    'Permanencia aprox. (min)': (typeof c.permanenciaMinutos === 'number') ? c.permanenciaMinutos : '',
                                     Observaciones: c.observaciones || ''
                                     };
                         })
@@ -2366,13 +2370,33 @@ async function construirYDescargarExcel(managers, nombreArchivoBase, tituloGrupa
                                     'Hora cita': c.citaHora || '',
                                     'Telefono cita': c.citaTelefono || '',
                                     'Observaciones cita': c.citaObservaciones || '',
+                                    'Hora de llegada aprox.': c.horaEntradaAprox ? formatearSoloHora(c.horaEntradaAprox) : '',
+                                    'Permanencia aprox. (min)': (typeof c.permanenciaMinutos === 'number') ? c.permanenciaMinutos : '',
                                     Observaciones: c.observaciones || ''
                         });
               });
       });
 
+      // Paradas de 5+ minutos detectadas por GPS que NO corresponden a ningun
+      // cliente asignado (ej. almuerzo, gasolina, trafico parado), de todos los
+      // managers de este export juntos.
+      const paradasNoProgramadas = [];
+      managers.forEach(m => {
+              (m.paradasNoProgramadas || []).forEach(p => {
+                        paradasNoProgramadas.push({
+                                  Manager: m.nombre,
+                                  Fecha: formatearSoloFecha(p.horaInicio),
+                                  'Hora inicio': formatearSoloHora(p.horaInicio),
+                                  'Hora fin': formatearSoloHora(p.horaFin),
+                                  'Duracion (min)': p.duracionMinutos,
+                                  'Direccion aproximada': p.direccionAprox || 'No disponible'
+                        });
+              });
+      });
+      if (paradasNoProgramadas.length === 0) paradasNoProgramadas.push({ Aviso: 'No se detectaron paradas no programadas de 5+ minutos.' });
+
       const wb = new ExcelJS.Workbook();
-      const nombresUsados = new Set(['Todos los clientes', 'Resumen']);
+      const nombresUsados = new Set(['Todos los clientes', 'Resumen', 'Paradas no programadas']);
 
       // Hoja Resumen: grafico 3D grupal (todo el equipo junto) + la tabla de siempre.
       const hojaResumen = wb.addWorksheet('Resumen');
@@ -2383,6 +2407,10 @@ async function construirYDescargarExcel(managers, nombreArchivoBase, tituloGrupa
       // hoja "de trabajo" para filtrar/buscar).
       const hojaConsolidada = wb.addWorksheet('Todos los clientes');
       escribirTablaDesdeObjetos(hojaConsolidada, 1, consolidado);
+
+      // Hoja de paradas de 5+ minutos en lugares que no son clientes asignados.
+      const hojaParadas = wb.addWorksheet('Paradas no programadas');
+      escribirTablaDesdeObjetos(hojaParadas, 1, paradasNoProgramadas);
 
       // Una hoja por manager, cada una con su propio grafico 3D arriba de su tabla.
       hojasPorManager.forEach(h => {
@@ -2564,6 +2592,150 @@ document.addEventListener('visibilitychange', () => {
           ultimoEnvioUbicacionMs = 0; // para que mande un punto fresco apenas vuelva
     }
 });
+
+// ============================================================
+// HORA DE LLEGADA Y PERMANENCIA APROXIMADA POR CLIENTE
+// ============================================================
+// A partir del recorrido GPS del dia (el mismo que usa "Ver en vivo"), calculamos
+// cuanto tiempo aproximado estuvo el manager parado en la direccion de cada
+// cliente. Es "aproximado" porque el GPS solo manda un punto cada 15 segundos
+// (INTERVALO_ENVIO_UBICACION_MS), asi que el margen de error normal es de varios
+// minutos, no segundos exactos. Nunca debe poder bloquear ni retrasar el guardado
+// de la visita: si algo falla (sin señal, sin recorrido guardado, etc.) simplemente
+// no se calcula y queda vacio, sin romper nada mas.
+async function calcularPermanenciaAproximada(managerId, lat, lng, horaFinISO, horaInicioMinISO) {
+    try {
+          const r = await fetch(`${API_UBICACION}?managerId=${encodeURIComponent(managerId)}`);
+          if (!r.ok) return null;
+          const datos = await r.json();
+          const puntos = (datos.recorrido || [])
+                .filter(p => p.ts <= horaFinISO && (!horaInicioMinISO || p.ts >= horaInicioMinISO))
+                .sort((a, b) => a.ts.localeCompare(b.ts));
+          if (puntos.length === 0) return null;
+
+          // Vamos del punto mas reciente hacia atras: mientras el punto siga dentro
+          // del radio de esta direccion, seguimos retrocediendo. El punto mas viejo
+          // de esa racha (el primero que ya estaba cerca, sin haberse ido) es la
+          // "hora de llegada" aproximada.
+          let horaEntradaAprox = null;
+          for (let i = puntos.length - 1; i >= 0; i--) {
+                const distM = distanciaKm(puntos[i].lat, puntos[i].lng, lat, lng) * 1000;
+                if (distM > RADIO_VISITA_METROS) break;
+                horaEntradaAprox = puntos[i].ts;
+          }
+          if (!horaEntradaAprox) return null;
+
+          const minutos = Math.max(0, Math.round((new Date(horaFinISO) - new Date(horaEntradaAprox)) / 60000));
+          return { horaEntradaAprox, permanenciaMinutos: minutos };
+    } catch (e) {
+          return null;
+    }
+}
+
+// Limite inferior razonable para buscar la "hora de llegada" de un cliente: no
+// tiene sentido mirar puntos de GPS de antes de que terminara con el cliente
+// anterior (ese tiempo es de camino, no de permanencia), ni de antes de que
+// arrancara la jornada del dia.
+function limiteInferiorPermanencia(idxRuta, manager) {
+    if (idxRuta > 0) {
+          const anterior = rutaOrdenada[idxRuta - 1];
+          if (anterior && anterior.fechaHoraLlegada) return anterior.fechaHoraLlegada;
+    }
+    return (manager && manager.jornadaInicio) || null;
+}
+
+// ============================================================
+// PARADAS NO PROGRAMADAS (lugares donde el manager se detuvo 5+ minutos que NO
+// son ninguno de sus clientes asignados — ej. almuerzo, gasolina, trafico parado)
+// ============================================================
+// Agrupa el recorrido del dia en "tramos quietos": mientras el GPS no se aleje mas
+// de RADIO_CLUSTER_PARADA_METROS del punto donde empezo el tramo, seguimos
+// contando que es el mismo lugar. Si ese tramo dura UMBRAL_PARADA_MINUTOS o mas,
+// es una "parada".
+function agruparParadasDesdeRecorrido(puntos) {
+    if (!puntos || puntos.length < 2) return [];
+    const ordenados = [...puntos].sort((a, b) => a.ts.localeCompare(b.ts));
+    const paradas = [];
+    let inicio = 0;
+    for (let i = 1; i <= ordenados.length; i++) {
+          const esUltimo = i === ordenados.length;
+          const sigueCerca = !esUltimo && distanciaKm(ordenados[inicio].lat, ordenados[inicio].lng, ordenados[i].lat, ordenados[i].lng) * 1000 <= RADIO_CLUSTER_PARADA_METROS;
+          if (esUltimo || !sigueCerca) {
+                const fin = i - 1;
+                if (fin > inicio) {
+                      const duracionMin = (new Date(ordenados[fin].ts) - new Date(ordenados[inicio].ts)) / 60000;
+                      if (duracionMin >= UMBRAL_PARADA_MINUTOS) {
+                            let sumLat = 0, sumLng = 0;
+                            for (let j = inicio; j <= fin; j++) { sumLat += ordenados[j].lat; sumLng += ordenados[j].lng; }
+                            const n = fin - inicio + 1;
+                            paradas.push({
+                                  lat: sumLat / n,
+                                  lng: sumLng / n,
+                                  horaInicio: ordenados[inicio].ts,
+                                  horaFin: ordenados[fin].ts,
+                                  duracionMinutos: Math.round(duracionMin)
+                            });
+                      }
+                }
+                inicio = i;
+          }
+    }
+    return paradas;
+}
+
+// Convierte una coordenada en una direccion legible usando Nominatim (OpenStreetMap),
+// un servicio gratuito. Si falla o no responde, devolvemos null sin romper nada —
+// la parada igual queda registrada, solo que sin texto de direccion.
+async function direccionAproximadaDesdeCoordenada(lat, lng) {
+    try {
+          const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`);
+          if (!r.ok) return null;
+          const datos = await r.json();
+          return datos.display_name || null;
+    } catch (e) {
+          return null;
+    }
+}
+
+// Al terminar la jornada (cuando ya se gestionaron todos los clientes asignados —
+// mismo momento en el que ya se guarda jornadaFin), revisamos todo el recorrido del
+// dia para encontrar paradas de 5+ minutos que NO correspondan a ningun cliente
+// asignado, y les buscamos la direccion. Se guardan en el manager para que salgan
+// despues en el Excel. Es "mejor esfuerzo": si algo falla a mitad de camino, no
+// rompe la jornada del manager ni bloquea nada de la app.
+async function detectarYGuardarParadasNoProgramadas(manager) {
+    try {
+          const r = await fetch(`${API_UBICACION}?managerId=${encodeURIComponent(manager.id)}`);
+          if (!r.ok) return;
+          const datos = await r.json();
+          const clustersCandidatos = agruparParadasDesdeRecorrido(datos.recorrido || []);
+          if (clustersCandidatos.length === 0) return;
+
+          const clientesConCoords = estado.clientes.filter(c => c.managerId === manager.id && c.lat && c.lng);
+          const paradasNoProgramadas = clustersCandidatos.filter(parada =>
+                !clientesConCoords.some(c => distanciaKm(parada.lat, parada.lng, c.lat, c.lng) * 1000 <= RADIO_VISITA_METROS)
+          );
+          if (paradasNoProgramadas.length === 0) return;
+
+          // Nominatim pide no mandar mas de ~1 consulta por segundo, asi que las
+          // buscamos una por una con una pequeña pausa entre cada una (normalmente
+          // son 1-3 paradas por dia, nunca muchas).
+          for (const parada of paradasNoProgramadas) {
+                parada.direccionAprox = await direccionAproximadaDesdeCoordenada(parada.lat, parada.lng);
+                await esperar(1100);
+          }
+
+          await actualizarEstado((est) => {
+                const m = est.managers.find(x => x.id === manager.id);
+                if (!m) return;
+                const fecha = new Date().toISOString().slice(0, 10);
+                const nuevas = paradasNoProgramadas.map(p => ({ fecha, ...p }));
+                m.paradasNoProgramadas = [...(m.paradasNoProgramadas || []), ...nuevas].slice(-200);
+          });
+    } catch (e) {
+          // Mejor esfuerzo: si algo de esto falla, no pasa nada mas.
+    }
+}
 
 // Mejora una ruta ya armada (por "vecino mas cercano") deshaciendo cruces obvios en
 // el camino, sin mover el punto de partida ni agregar/quitar clientes: solo cambia
@@ -2770,6 +2942,11 @@ function renderClienteActual() {
                           const m = est.managers.find(x => x.id === manager.id);
                           if (m && !m.jornadaFin) m.jornadaFin = new Date().toISOString();
                 });
+                // Aprovechamos este mismo momento (recien termino toda su ruta de hoy)
+                // para revisar su recorrido GPS del dia y detectar paradas de 5+ minutos
+                // que no correspondan a ningun cliente asignado. Corre en segundo plano,
+                // sin bloquear esta pantalla ni nada mas de lo que el manager esta viendo.
+                detectarYGuardarParadasNoProgramadas(manager);
         }
         cont.innerHTML = `<div class="tarjeta vacio"><div class="vacio-emoji">🎉</div><h3>¡Terminaste tu ruta de hoy!</h3><p class="texto-suave">Buen trabajo. Cuando tengas cartera nueva, aparecerá aquí sola.</p>${hayAnterior ? `<button class="btn-texto" onclick="clienteAnterior()">⬅ Ver clientes visitados</button>` : ''}</div>`;
         return;
@@ -2906,6 +3083,16 @@ async function marcarEstatus(tipo, opciones = {}) {
     const citaTelefono = tipo === 'cita' ? (document.getElementById('citaTelefono')?.value || '') : undefined;
     const citaObservaciones = tipo === 'cita' ? (document.getElementById('citaObservaciones')?.value || '') : undefined;
 
+    // Lanzamos YA (sin esperar todavia) el calculo de "hora de llegada aproximada" y
+    // "permanencia aproximada" a partir del recorrido GPS del dia. No tiene sentido
+    // para "cita" (no exige estar fisicamente ahi, asi que no hay nada que medir).
+    // Esto corre en paralelo y no debe demorar el avance inmediato a la siguiente
+    // tarjeta (ver nota de "optimista" un poco mas abajo).
+    const managerDeHoy = estado.managers.find(m => m.id === managerActivoId);
+    const permanenciaPromise = (tipo !== 'cita' && c.lat && c.lng)
+          ? calcularPermanenciaAproximada(managerActivoId, c.lat, c.lng, fechaISO, limiteInferiorPermanencia(indiceClienteActual, managerDeHoy))
+          : Promise.resolve(null);
+
     // Antes, el manager se quedaba esperando en la pantalla hasta que el guardado
     // en el servidor terminara del todo (varios segundos), y recien ahi pasaba al
     // siguiente cliente. Ahora avanzamos la pantalla YA MISMO (optimista) y el
@@ -2929,6 +3116,10 @@ async function marcarEstatus(tipo, opciones = {}) {
     indiceClienteActual++;
     renderClienteActual();
 
+    // Para cuando llegamos aca, esta promesa ya corrio en paralelo casi todo el
+    // tiempo que tomo el guardado de arriba, asi que normalmente ya esta lista.
+    const datosPermanencia = await permanenciaPromise;
+
     const ok = await actualizarEstado((est) => {
           const clienteReal = est.clientes.find(x => x.id === c.id);
           clienteReal.estatus = tipo;
@@ -2942,6 +3133,10 @@ async function marcarEstatus(tipo, opciones = {}) {
           }
           if (opciones.notaDescarte) {
                     clienteReal.observaciones = `[Descartado sin visita] ${opciones.notaDescarte}` + (clienteReal.observaciones && !clienteReal.observaciones.startsWith('[Descartado sin visita]') ? ` — ${clienteReal.observaciones}` : '');
+          }
+          if (datosPermanencia) {
+                    clienteReal.horaEntradaAprox = datosPermanencia.horaEntradaAprox;
+                    clienteReal.permanenciaMinutos = datosPermanencia.permanenciaMinutos;
           }
     });
 
@@ -3420,6 +3615,8 @@ async function descargarMiExcel() {
               'Hora cita': c.citaHora || '',
               'Telefono cita': c.citaTelefono || '',
               'Observaciones cita': c.citaObservaciones || '',
+              'Hora de llegada aprox.': c.horaEntradaAprox ? formatearSoloHora(c.horaEntradaAprox) : '',
+              'Permanencia aprox. (min)': (typeof c.permanenciaMinutos === 'number') ? c.permanenciaMinutos : '',
               Observaciones: c.observaciones || ''
               };
       });
@@ -3427,5 +3624,17 @@ async function descargarMiExcel() {
       const hoja = wb.addWorksheet(nombreHojaSeguro(manager.nombre) || 'Mi reporte');
       const filaTabla = insertarGrafico3DEnHoja(wb, hoja, clientesM, manager.nombre, { manager });
       escribirTablaDesdeObjetos(hoja, filaTabla, filas);
+
+      const paradasNoProgramadas = (manager.paradasNoProgramadas || []).map(p => ({
+              Fecha: formatearSoloFecha(p.horaInicio),
+              'Hora inicio': formatearSoloHora(p.horaInicio),
+              'Hora fin': formatearSoloHora(p.horaFin),
+              'Duracion (min)': p.duracionMinutos,
+              'Direccion aproximada': p.direccionAprox || 'No disponible'
+      }));
+      if (paradasNoProgramadas.length === 0) paradasNoProgramadas.push({ Aviso: 'No se detectaron paradas no programadas de 5+ minutos.' });
+      const hojaParadas = wb.addWorksheet('Paradas no programadas');
+      escribirTablaDesdeObjetos(hojaParadas, 1, paradasNoProgramadas);
+
       await descargarWorkbook(wb, `Reporte_${manager.nombre.replace(/\s+/g,'_')}_${new Date().toISOString().slice(0,10)}.xlsx`);
 }

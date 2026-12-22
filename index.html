@@ -259,6 +259,11 @@
     <div id="barraProgreso" class="barra-progreso"></div>
   </div>
 
+  <div class="fila-badge-ubicacion">
+    <span id="badgeUbicacionManager" class="badge-ubicacion badge-ubicacion-pendiente"></span>
+    <button id="btnReintentarUbicacion" class="btn-chico btn-rojo" style="display:none" onclick="reintentarUbicacion()">🔄 Reintentar</button>
+  </div>
+
   <div id="contenidoRuta" class="contenido"></div>
 </div>
 
@@ -374,6 +379,6 @@
 <!-- Chart.js: graficos de barras y de linea, para el tablero "Modo pantalla grande"
      (distribucion por dia de semana y curva de avance en el tiempo). -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-<script src="app.js?v=39"></script>
+<script src="app.js?v=40"></script>
 </body>
 </html>

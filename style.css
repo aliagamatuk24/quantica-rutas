@@ -472,6 +472,26 @@ h1, h2, h3 { font-family: 'Inter', sans-serif; margin: 0; }
   transition: width .3s ease;
 }
 
+/* ---- Estado de ubicacion en vivo del manager (pantallaRuta) ---- */
+.fila-badge-ubicacion {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  flex-wrap: wrap;
+}
+.badge-ubicacion {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  line-height: 1.3;
+}
+.badge-ubicacion:empty { display: none; }
+.badge-ubicacion-pendiente { background: #FEF3C7; color: #92400E; }
+.badge-ubicacion-activo { background: #D1FAE5; color: #065F46; }
+.badge-ubicacion-bloqueado { background: #FEE2E2; color: #991B1B; }
+
 /* ---- Tarjeta de cliente actual ---- */
 .tarjeta-cliente {
   background: #fff;

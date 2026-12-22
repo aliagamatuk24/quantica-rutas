@@ -214,6 +214,10 @@ function renderPanelAdmin() {
                     const puntoInicioTxt = m.puntoInicio && m.puntoInicio.direccion ? ` · Inicio: ${m.puntoInicio.direccion}` : ' · Inicio: sin definir (no es obligatorio; solo ayuda a acomodar mejor su ruta)';
                     const fcAdmin = fechaCargaDe(m.id);
                     const cargaTxt = fcAdmin ? ` · Cartera cargada: ${formatearSoloFecha(fcAdmin)}` : ' · Todavia no se le cargo cartera';
+                    // Aviso SOLO para el administrador (nunca se le muestra asi al manager):
+                    // le avisa que a esta persona hay que pedirle que active la ubicacion en
+                    // su celular, sin necesidad de entrar a "Ver en vivo" uno por uno.
+                    const ubicacionTxt = (m.ubicacionPermiso === 'bloqueado' || m.ubicacionPermiso === 'error') ? ' · ⚠️ Pídele que active la ubicación' : '';
                     // Cualquier manager puede ser supervisor de otro (no solo los marcados "Es
                     // oficina"): asi se arman cadenas de varios niveles. candidatosSupervisorPara
                     // ya excluye a la propia persona y a quienes ya esten debajo suyo (para no
@@ -229,7 +233,7 @@ function renderPanelAdmin() {
                     const acciones = bloqueado
                         ? `<span class="fila-manager-meta" style="font-style:italic;">Procesando, un momento…</span>`
         : `<button class="chip-link" onclick="copiarLink('${link}')">Copiar link</button><button class="btn-chico btn-violeta" onclick="verMiReporte('${m.id}', 'admin')">Reporte</button><button class="btn-chico btn-teal" onclick="abrirModalCartera('${m.id}', '${m.nombre.replace(/'/g,"")}')">+ Cartera</button><button class="btn-chico btn-violeta" onclick="editarCalendarioManager('${m.id}', '${m.nombre.replace(/'/g,"")}')">Calendario</button><button class="btn-chico btn-violeta" onclick="definirPuntoInicio('${m.id}', '${m.nombre.replace(/'/g,"")}')">📍 Punto de inicio</button><button class="btn-chico btn-coral" onclick="verUbicacionEnVivo('${m.id}', 'admin')">🛰️ Ver en vivo</button>${tieneEquipo(m.id) ? `<button class="btn-chico btn-violeta" onclick="verEquipo('${m.id}', 'admin')">Ver equipo</button>` : ''}${m.esOficina ? `<button class="btn-chico btn-ambar" onclick="abrirModalFondo('${m.id}', '${m.nombre.replace(/'/g,"")}')">🖼️ Fondo</button>` : ''}${m.esOficina ? `<button class="btn-chico btn-ambar" onclick="abrirModalFondoVideo('${m.id}', '${m.nombre.replace(/'/g,"")}')">🎬 Video</button>` : ''}${m.esOficina ? `<button class="btn-chico btn-ambar" onclick="abrirModalFondoAudio('${m.id}', '${m.nombre.replace(/'/g,"")}')">🔊 Audio</button>` : ''}<button class="btn-chico btn-ambar" onclick="toggleGrafico3D(this, 'grafico3d-admin-${m.id}', '${m.id}', 'individual')">📊 Ver estadísticas 3D</button><button class="btn-chico btn-ambar" onclick="toggleCilindro3D(this, 'cilindro3d-admin-${m.id}', '${m.id}', 'individual')">🎯 Ver cilindro 3D</button><button class="btn-chico ${m.activo === false ? 'btn-verde' : 'btn-rojo'}" onclick="toggleActivo('${m.id}', ${m.activo === false ? 'true' : 'false'})">${m.activo === false ? 'Activar' : 'Desactivar'}</button><button class="btn-chico btn-vaciar" onclick="vaciarCartera('${m.id}', '${m.nombre.replace(/'/g,"")}')">Borrar</button><button class="btn-chico btn-vaciar" onclick="eliminarManager('${m.id}', '${m.nombre.replace(/'/g,"")}')">Eliminar</button>`;
-                    return `<div class="fila-manager"><div class="dona" style="${donaEstilo(clientesM)}" title="${porGestionar} por gestionar, ${gestionados} gestionados, ${citas} citas, ${retirados} retirados"></div><div class="fila-manager-info"><span class="fila-manager-nombre">${m.nombre}${m.esOficina ? ' <span class="chip-link" style="cursor:default;">Oficina</span>' : ''}${equipoTxt}${m.activo === false ? ' <span class="chip-link" style="cursor:default;background:#FEE2E2;color:#7A1F1F;">Desactivado</span>' : ''}${semaforoHTML(m, clientesM, 'semaforo-admin-' + m.id)}</span><span class="fila-manager-meta">${gestionados} gestionados - ${porGestionar} por gestionar - ${citas} citas - ${retirados} retirados${supervisorTxt}${puntoInicioTxt}${cargaTxt}</span><span class="fila-manager-meta" style="display:flex;gap:10px;align-items:center;margin-top:4px;flex-wrap:wrap;"><label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" ${m.esOficina ? 'checked' : ''} onchange="toggleEsOficina('${m.id}', this.checked)" ${bloqueado ? 'disabled' : ''}> Es oficina</label><select style="font-size:12px;padding:2px 4px;border-radius:6px;" onchange="asignarSupervisor('${m.id}', this.value)" ${bloqueado ? 'disabled' : ''}><option value="">Sin supervisor</option>${opcionesOficinas}</select>${selectorVencimientoHTML(m.id, m.fechaVencimiento, bloqueado)}</span></div><div class="fila-manager-acciones">${acciones}</div></div><div id="semaforo-admin-${m.id}"></div><div id="grafico3d-admin-${m.id}"></div><div id="cilindro3d-admin-${m.id}"></div>`;
+                    return `<div class="fila-manager"><div class="dona" style="${donaEstilo(clientesM)}" title="${porGestionar} por gestionar, ${gestionados} gestionados, ${citas} citas, ${retirados} retirados"></div><div class="fila-manager-info"><span class="fila-manager-nombre">${m.nombre}${m.esOficina ? ' <span class="chip-link" style="cursor:default;">Oficina</span>' : ''}${equipoTxt}${m.activo === false ? ' <span class="chip-link" style="cursor:default;background:#FEE2E2;color:#7A1F1F;">Desactivado</span>' : ''}${semaforoHTML(m, clientesM, 'semaforo-admin-' + m.id)}</span><span class="fila-manager-meta">${gestionados} gestionados - ${porGestionar} por gestionar - ${citas} citas - ${retirados} retirados${supervisorTxt}${puntoInicioTxt}${cargaTxt}${ubicacionTxt}</span><span class="fila-manager-meta" style="display:flex;gap:10px;align-items:center;margin-top:4px;flex-wrap:wrap;"><label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" ${m.esOficina ? 'checked' : ''} onchange="toggleEsOficina('${m.id}', this.checked)" ${bloqueado ? 'disabled' : ''}> Es oficina</label><select style="font-size:12px;padding:2px 4px;border-radius:6px;" onchange="asignarSupervisor('${m.id}', this.value)" ${bloqueado ? 'disabled' : ''}><option value="">Sin supervisor</option>${opcionesOficinas}</select>${selectorVencimientoHTML(m.id, m.fechaVencimiento, bloqueado)}</span></div><div class="fila-manager-acciones">${acciones}</div></div><div id="semaforo-admin-${m.id}"></div><div id="grafico3d-admin-${m.id}"></div><div id="cilindro3d-admin-${m.id}"></div>`;
         }).join('');
 }
 
@@ -869,6 +873,10 @@ function verEquipo(oficinaId, origen) {
                                     const link = `${window.location.origin}${window.location.pathname}?manager=${m.id}`;
                                     const fcEquipo = fechaCargaDe(m.id);
                                     const cargaTxtEquipo = fcEquipo ? ` - Cartera cargada: ${formatearSoloFecha(fcEquipo)}` : ' - Todavia no se le cargo cartera';
+                                    // Mismo aviso que en el panel principal, pero aqui (solo para el admin que
+                                    // entra a "Ver equipo"): a esta persona hay que pedirle que active la
+                                    // ubicacion en su celular.
+                                    const ubicacionTxtEquipo = (m.ubicacionPermiso === 'bloqueado' || m.ubicacionPermiso === 'error') ? ' · ⚠️ Pídele que active la ubicación' : '';
                                     // Si esta persona a su vez tiene su propio equipo debajo, se le agrega un
                                     // boton "Ver equipo" para poder entrar puntualmente a ver solo esa rama.
                                     const subEquipoTxt = tieneEquipo(m.id) ? ` - Tiene su propio equipo (${subordinadosRecursivos(m.id).length})` : '';
@@ -881,7 +889,7 @@ function verEquipo(oficinaId, origen) {
                                     const acciones = bloqueado
                                         ? `<span class="fila-manager-meta" style="font-style:italic;">Procesando, un momento…</span>`
                                         : `<button class="chip-link" onclick="copiarLink('${link}')">Copiar link</button><button class="btn-chico btn-violeta" onclick="verMiReporte('${m.id}', 'equipo')">Reporte</button><button class="btn-chico btn-teal" onclick="abrirModalCartera('${m.id}', '${m.nombre.replace(/'/g,"")}')">+ Cartera</button><button class="btn-chico btn-violeta" onclick="editarCalendarioManager('${m.id}', '${m.nombre.replace(/'/g,"")}')">Calendario</button><button class="btn-chico btn-violeta" onclick="definirPuntoInicio('${m.id}', '${m.nombre.replace(/'/g,"")}')">📍 Punto de inicio</button><button class="btn-chico btn-coral" onclick="verUbicacionEnVivo('${m.id}', 'equipo')">🛰️ Ver en vivo</button>${botonVerEquipo}${m.esOficina ? `<button class="btn-chico btn-ambar" onclick="abrirModalFondo('${m.id}', '${m.nombre.replace(/'/g,"")}')">🖼️ Fondo</button>` : ''}${m.esOficina ? `<button class="btn-chico btn-ambar" onclick="abrirModalFondoVideo('${m.id}', '${m.nombre.replace(/'/g,"")}')">🎬 Video</button>` : ''}${m.esOficina ? `<button class="btn-chico btn-ambar" onclick="abrirModalFondoAudio('${m.id}', '${m.nombre.replace(/'/g,"")}')">🔊 Audio</button>` : ''}<button class="btn-chico btn-ambar" onclick="toggleGrafico3D(this, 'grafico3d-equipo-${m.id}', '${m.id}', 'individual')">📊 Ver estadísticas 3D</button><button class="btn-chico btn-ambar" onclick="toggleCilindro3D(this, 'cilindro3d-equipo-${m.id}', '${m.id}', 'individual')">🎯 Ver cilindro 3D</button><button class="btn-chico ${m.activo === false ? 'btn-verde' : 'btn-rojo'}" onclick="toggleActivo('${m.id}', ${m.activo === false ? 'true' : 'false'})">${m.activo === false ? 'Activar' : 'Desactivar'}</button><button class="btn-chico btn-vaciar" onclick="vaciarCartera('${m.id}', '${m.nombre.replace(/'/g,"")}')">Borrar</button><button class="btn-chico btn-vaciar" onclick="eliminarManager('${m.id}', '${m.nombre.replace(/'/g,"")}')">Eliminar</button>`;
-                                    return `<div class="fila-manager"><div class="dona" style="${donaEstilo(clientesM)}" title="${porGestionar} por gestionar, ${gestionados} gestionados, ${citas} citas, ${retirados} retirados"></div><div class="fila-manager-info"><span class="fila-manager-nombre">${m.nombre}${m.esOficina ? ' <span class="chip-link" style="cursor:default;">Oficina</span>' : ''}${m.activo === false ? ' <span class="chip-link" style="cursor:default;background:#FEE2E2;color:#7A1F1F;">Desactivado</span>' : ''}${semaforoHTML(m, clientesM, 'semaforo-equipo-' + m.id)}</span><span class="fila-manager-meta">${clientesM.length} clientes - ${gestionados} gestionados - ${porGestionar} por gestionar - ${citas} citas - ${retirados} retirados${cargaTxtEquipo}${subEquipoTxt}</span><span class="fila-manager-meta" style="display:flex;gap:10px;align-items:center;margin-top:4px;flex-wrap:wrap;"><label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" ${m.esOficina ? 'checked' : ''} onchange="toggleEsOficina('${m.id}', this.checked)" ${bloqueado ? 'disabled' : ''}> Es oficina</label><select style="font-size:12px;padding:2px 4px;border-radius:6px;" onchange="asignarSupervisor('${m.id}', this.value)" ${bloqueado ? 'disabled' : ''}><option value="">Sin supervisor</option>${opcionesOficinasSub}</select>${selectorVencimientoHTML(m.id, m.fechaVencimiento, bloqueado)}</span></div><div class="fila-manager-acciones">${acciones}</div></div><div id="semaforo-equipo-${m.id}"></div><div id="grafico3d-equipo-${m.id}"></div><div id="cilindro3d-equipo-${m.id}"></div>`;
+                                    return `<div class="fila-manager"><div class="dona" style="${donaEstilo(clientesM)}" title="${porGestionar} por gestionar, ${gestionados} gestionados, ${citas} citas, ${retirados} retirados"></div><div class="fila-manager-info"><span class="fila-manager-nombre">${m.nombre}${m.esOficina ? ' <span class="chip-link" style="cursor:default;">Oficina</span>' : ''}${m.activo === false ? ' <span class="chip-link" style="cursor:default;background:#FEE2E2;color:#7A1F1F;">Desactivado</span>' : ''}${semaforoHTML(m, clientesM, 'semaforo-equipo-' + m.id)}</span><span class="fila-manager-meta">${clientesM.length} clientes - ${gestionados} gestionados - ${porGestionar} por gestionar - ${citas} citas - ${retirados} retirados${cargaTxtEquipo}${subEquipoTxt}${ubicacionTxtEquipo}</span><span class="fila-manager-meta" style="display:flex;gap:10px;align-items:center;margin-top:4px;flex-wrap:wrap;"><label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" ${m.esOficina ? 'checked' : ''} onchange="toggleEsOficina('${m.id}', this.checked)" ${bloqueado ? 'disabled' : ''}> Es oficina</label><select style="font-size:12px;padding:2px 4px;border-radius:6px;" onchange="asignarSupervisor('${m.id}', this.value)" ${bloqueado ? 'disabled' : ''}><option value="">Sin supervisor</option>${opcionesOficinasSub}</select>${selectorVencimientoHTML(m.id, m.fechaVencimiento, bloqueado)}</span></div><div class="fila-manager-acciones">${acciones}</div></div><div id="semaforo-equipo-${m.id}"></div><div id="grafico3d-equipo-${m.id}"></div><div id="cilindro3d-equipo-${m.id}"></div>`;
                     }).join('');
 
         mostrarPantalla('pantallaEquipo');
@@ -2545,6 +2553,64 @@ let watchIdUbicacion = null;
 let ultimoEnvioUbicacionMs = 0;
 let siguiendoRutaActiva = false; // true mientras el manager esta trabajando su jornada
 
+// Antes esto se descartaba en silencio (si el celular negaba el permiso de
+// ubicacion, o fallaba por cualquier otra razon, no quedaba ningun rastro ni
+// para el manager ni para Omar: simplemente nunca aparecia el punto en el
+// mapa, sin forma de saber por que). Ahora guardamos el estado real:
+//   'pendiente'  -> todavia no sabemos (recien se esta por preguntar el permiso)
+//   'activo'     -> esta funcionando y mandando ubicacion
+//   'bloqueado'  -> el celular/navegador nego el permiso de ubicacion
+//   'error'      -> fallo por otra razon (sin señal GPS, timeout, etc.)
+// Este estado se muestra de dos formas distintas, a proposito con tonos
+// diferentes: al propio manager, chiquito y neutral (no acusador, no menciona
+// que alguien lo esta "viendo"); y al supervisor/administrador, en el panel de
+// managers, para que sea el ADMIN quien decida pedirle a esa persona que
+// active la ubicacion (ver reportarPermisoUbicacion mas abajo).
+let estadoUbicacionTracking = 'pendiente';
+let ultimoEstadoUbicacionReportado = null; // evita mandar el mismo estado dos veces seguidas al servidor
+
+function actualizarBadgeUbicacion() {
+    const el = document.getElementById('badgeUbicacionManager');
+    if (!el) return;
+    const info = {
+          pendiente: { texto: '📍 Activando ubicación…', clase: 'badge-ubicacion-pendiente' },
+          activo:    { texto: '📍 Ubicación activa', clase: 'badge-ubicacion-activo' },
+          bloqueado: { texto: '📍 Ubicación no activada', clase: 'badge-ubicacion-bloqueado' },
+          error:     { texto: '📍 Ubicación no disponible', clase: 'badge-ubicacion-bloqueado' }
+    }[estadoUbicacionTracking] || { texto: '', clase: 'badge-ubicacion-pendiente' };
+    el.textContent = info.texto;
+    el.className = 'badge-ubicacion ' + info.clase;
+    const btn = document.getElementById('btnReintentarUbicacion');
+    if (btn) {
+          btn.style.display = (estadoUbicacionTracking === 'bloqueado' || estadoUbicacionTracking === 'error') ? 'inline-block' : 'none';
+    }
+}
+
+function reintentarUbicacion() {
+    // Un toque del propio manager sobre un boton (gesto del usuario) es lo que
+    // puede hacer que el navegador vuelva a preguntar el permiso si solo lo
+    // habia "despedido" sin elegir, en vez de negarlo de forma permanente.
+    detenerRastreoUbicacion();
+    iniciarRastreoUbicacion();
+}
+
+async function reportarPermisoUbicacion(nuevoEstado) {
+    // Guarda este estado en el registro del propio manager (igual que
+    // jornadaInicio/jornadaFin) para que el ADMINISTRADOR lo vea directo en su
+    // panel de managers (renderPanelAdmin / verEquipo), sin tener que entrar
+    // a "Ver en vivo" de cada persona una por una. Solo se manda cuando el
+    // estado realmente CAMBIA (no en cada chequeo de posicion), para no
+    // saturar de guardados el documento principal de managers/clientes.
+    if (nuevoEstado === ultimoEstadoUbicacionReportado) return;
+    ultimoEstadoUbicacionReportado = nuevoEstado;
+    try {
+          await actualizarEstado((est) => {
+                const m = est.managers.find(x => x.id === managerActivoId);
+                if (m) m.ubicacionPermiso = nuevoEstado;
+          });
+    } catch (e) { /* no bloquea nada si falla: es solo informativo para el admin */ }
+}
+
 function enviarPuntoUbicacion(lat, lng) {
     // "Dispara y olvida": si falla (sin señal, etc.) no pasa nada grave, se perdio
     // nomas ese punto puntual del recorrido — el siguiente que se mande seguira
@@ -2557,10 +2623,23 @@ function enviarPuntoUbicacion(lat, lng) {
 }
 
 function iniciarRastreoUbicacion() {
-    if (!navigator.geolocation || watchIdUbicacion !== null) return;
+    if (!navigator.geolocation) {
+          estadoUbicacionTracking = 'error';
+          actualizarBadgeUbicacion();
+          reportarPermisoUbicacion('error');
+          return;
+    }
+    if (watchIdUbicacion !== null) return;
     siguiendoRutaActiva = true;
+    estadoUbicacionTracking = 'pendiente';
+    actualizarBadgeUbicacion();
     watchIdUbicacion = navigator.geolocation.watchPosition(
           pos => {
+                if (estadoUbicacionTracking !== 'activo') {
+                      estadoUbicacionTracking = 'activo';
+                      actualizarBadgeUbicacion();
+                      reportarPermisoUbicacion('activo');
+                }
                 const ahora = Date.now();
                 // El GPS del celular puede avisar cambios varias veces por segundo;
                 // solo mandamos un punto cada INTERVALO_ENVIO_UBICACION_MS para no
@@ -2570,7 +2649,17 @@ function iniciarRastreoUbicacion() {
                 if (document.hidden) return; // app en segundo plano: no mandamos (ver nota abajo)
                 enviarPuntoUbicacion(pos.coords.latitude, pos.coords.longitude);
           },
-          () => {}, // si no hay permiso o falla, simplemente no se manda ubicacion (no rompe nada mas)
+          (err) => {
+                // Antes esto se ignoraba del todo. Ahora, si el celular nego el
+                // permiso de ubicacion (codigo 1 = PERMISSION_DENIED) lo guardamos
+                // para que el ADMINISTRADOR lo vea en su panel (ver
+                // reportarPermisoUbicacion), en vez de que nadie se entere nunca de
+                // por que "no aparece en el mapa".
+                const nuevoEstado = (err && err.code === 1) ? 'bloqueado' : 'error';
+                estadoUbicacionTracking = nuevoEstado;
+                actualizarBadgeUbicacion();
+                reportarPermisoUbicacion(nuevoEstado);
+          },
           { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 }
     );
 }
@@ -2581,6 +2670,8 @@ function detenerRastreoUbicacion() {
           navigator.geolocation.clearWatch(watchIdUbicacion);
     }
     watchIdUbicacion = null;
+    estadoUbicacionTracking = 'pendiente';
+    ultimoEstadoUbicacionReportado = null; // para que la proxima jornada vuelva a reportar su primer resultado
 }
 
 // El rastreo "en vivo" solo tiene sentido mientras la pantalla de la app esta

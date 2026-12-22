@@ -3322,6 +3322,7 @@ let intervaloUbicacionVivo = null;
 let mapaUbicacionVivoLeaflet = null;
 let marcadorUbicacionVivoActual = null;
 let lineaUbicacionVivoRecorrido = null;
+let ultimaPosicionVivaConocida = null; // {lat,lng} del ultimo punto actual recibido, para el boton de "Ver direccion aproximada"
 const INTERVALO_REFRESCO_UBICACION_VIVO_MS = 12000;
 
 function clientesConRutaDe(managerId) {
@@ -3338,6 +3339,10 @@ async function verUbicacionEnVivo(managerId, origen) {
     document.getElementById('ubicacionVivoNombre').textContent = manager ? manager.nombre : 'Manager';
     document.getElementById('ubicacionVivoEstado').textContent = 'Ubicación en vivo — buscando…';
     mostrarPantalla('pantallaUbicacionVivo');
+
+    ultimaPosicionVivaConocida = null;
+    const direccionVivoWrap = document.getElementById('direccionVivoResultado');
+    if (direccionVivoWrap) direccionVivoWrap.textContent = '';
 
     setTimeout(() => {
           if (mapaUbicacionVivoLeaflet) { mapaUbicacionVivoLeaflet.remove(); mapaUbicacionVivoLeaflet = null; }
@@ -3409,6 +3414,7 @@ async function actualizarUbicacionVivoEnMapa(managerId) {
           if (estadoTxt) estadoTxt.textContent = minutos <= 1 ? 'Ubicación en vivo — actualizado recién' : `Ubicación en vivo — hace ${minutos} min`;
 
           const posActual = [datos.actual.lat, datos.actual.lng];
+          ultimaPosicionVivaConocida = { lat: datos.actual.lat, lng: datos.actual.lng };
           if (!marcadorUbicacionVivoActual) {
                 const iconoVivo = L.divIcon({ className: '', html: `<div class="punto-ubicacion-vivo"></div>`, iconSize: [22, 22] });
                 marcadorUbicacionVivoActual = L.marker(posActual, { icon: iconoVivo, zIndexOffset: 1000 }).addTo(mapaUbicacionVivoLeaflet).bindPopup('Posición actual');
@@ -3429,11 +3435,29 @@ async function actualizarUbicacionVivoEnMapa(managerId) {
     }
 }
 
+// Boton "Ver direccion aproximada": a diferencia del punto en el mapa (que se
+// actualiza solo cada 12s), esto NO se busca automaticamente — solo cuando el
+// administrador/supervisor lo pide, con una sola consulta puntual. Asi evitamos
+// que el texto de la direccion este "parpadeando"/cambiando todo el rato mientras
+// el manager se mueve, y no gastamos consultas de mas al servicio de mapas.
+async function verDireccionAproximada() {
+    const wrap = document.getElementById('direccionVivoResultado');
+    if (!wrap) return;
+    if (!ultimaPosicionVivaConocida) {
+          wrap.textContent = 'Todavía no hay una ubicación reciente para buscar su dirección.';
+          return;
+    }
+    wrap.textContent = 'Buscando dirección…';
+    const direccion = await direccionAproximadaDesdeCoordenada(ultimaPosicionVivaConocida.lat, ultimaPosicionVivaConocida.lng);
+    wrap.textContent = direccion || 'No se pudo obtener la dirección en este momento. Intenta de nuevo.';
+}
+
 function volverDeUbicacionVivo() {
     if (intervaloUbicacionVivo) { clearInterval(intervaloUbicacionVivo); intervaloUbicacionVivo = null; }
     if (mapaUbicacionVivoLeaflet) { mapaUbicacionVivoLeaflet.remove(); mapaUbicacionVivoLeaflet = null; }
     marcadorUbicacionVivoActual = null;
     lineaUbicacionVivoRecorrido = null;
+    ultimaPosicionVivaConocida = null;
     if (origenUbicacionVivo === 'equipo') {
           mostrarPantalla('pantallaEquipo');
     } else {

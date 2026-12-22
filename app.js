@@ -211,7 +211,7 @@ function renderPanelAdmin() {
                     const { gestionados, porGestionar, citas, retirados } = contarGestion(clientesM);
                     const link = `${window.location.origin}${window.location.pathname}?manager=${m.id}`;
                     const supervisorTxt = m.supervisorId ? ` - Supervisor: ${(estado.managers.find(x => x.id === m.supervisorId) || {}).nombre || '—'}` : '';
-                    const puntoInicioTxt = m.puntoInicio && m.puntoInicio.direccion ? ` · Inicio: ${m.puntoInicio.direccion}` : ' · Inicio: sin definir (usa el GPS del celular)';
+                    const puntoInicioTxt = m.puntoInicio && m.puntoInicio.direccion ? ` · Inicio: ${m.puntoInicio.direccion}` : ' · Inicio: sin definir (no es obligatorio; solo ayuda a acomodar mejor su ruta)';
                     const fcAdmin = fechaCargaDe(m.id);
                     const cargaTxt = fcAdmin ? ` · Cartera cargada: ${formatearSoloFecha(fcAdmin)}` : ' · Todavia no se le cargo cartera';
                     // Cualquier manager puede ser supervisor de otro (no solo los marcados "Es
@@ -2789,19 +2789,12 @@ async function construirRuta(manager) {
 
   const pendientesSinCoords = estado.clientes.filter(c => c.managerId === manager.id && c.estatus !== 'retirado' && !c.horaLlegada && (!c.lat || !c.lng));
 
-  // El orden de la ruta SIEMPRE se calcula desde el punto de inicio fijo que Omar le
-  // define al manager (ver definirPuntoInicio()) — nunca desde el GPS del celular. Si
-  // todavia no se lo ha definido, no se arma ninguna ruta (para no calcular un orden
-  // "adivinado" que despues cambiaria cuando Omar si lo defina); se avisa al manager
-  // para que le pida a Omar que se lo configure primero.
-  if (pendientes.length > 0 && (!manager.puntoInicio || manager.puntoInicio.lat == null || manager.puntoInicio.lng == null)) {
-        rutaOrdenada = [...completados];
-        indiceClienteActual = completados.length;
-        document.getElementById('rutaProgreso').textContent = 'Falta tu punto de inicio';
-        document.getElementById('barraProgreso').style.width = '0%';
-        document.getElementById('contenidoRuta').innerHTML = `<div class="tarjeta vacio"><div class="vacio-emoji">📍</div><h3>Falta tu punto de inicio</h3><p class="texto-suave">Tu administrador todavía no te ha definido desde dónde debe empezar tu ruta de hoy. Avísale para que te lo configure (botón "📍 Punto de inicio" en tu perfil) y podrás comenzar.</p></div>`;
-        return;
-  }
+  // El punto de inicio que Omar le define al manager (ver definirPuntoInicio()) es
+  // SOLO una referencia para que el orden inicial de la ruta salga mejor acomodado
+  // (por eso se usa como "parada 0" al calcular el vecino mas cercano, mas abajo) —
+  // NO es obligatorio para poder programar ni empezar la ruta. Si todavia no esta
+  // definido, el manager igual puede arrancar: simplemente se arma el orden sin esa
+  // referencia (ver mas abajo, donde se maneja el caso de no tener punto de inicio).
 
     // IMPORTANTE: el orden de los pendientes NO se recalcula desde cero cada vez que
     // se entra a la ruta. Antes, cada vez que la app se recargaba (por ejemplo, cuando
@@ -2829,15 +2822,29 @@ async function construirRuta(manager) {
           if (yaOrdenados.length === 0) {
                 // Primera vez que se calcula la ruta de este cliente (cartera recien
                 // cargada, o datos viejos de antes de este cambio que todavia no tienen
-                // ordenRuta): se calcula TODO desde cero con vecino mas cercano +
-                // 2-opt, empezando desde la ultima visita real si ya hubo alguna, o si no
-                // desde el punto de inicio fijo que definio el administrador.
+                // ordenRuta): se calcula TODO desde cero con vecino mas cercano + 2-opt,
+                // empezando desde la ultima visita real si ya hubo alguna, o si no, desde
+                // el punto de inicio fijo que definio el administrador (si lo definio).
                 const punto0 = (ultimoCompletado && ultimoCompletado.lat != null && ultimoCompletado.lng != null)
                         ? { lat: ultimoCompletado.lat, lng: ultimoCompletado.lng }
-                        : { lat: manager.puntoInicio.lat, lng: manager.puntoInicio.lng };
-                let punto = punto0;
-                const puntoDePartida = punto0; // se guarda aparte porque "punto" va cambiando abajo
+                        : (manager.puntoInicio && manager.puntoInicio.lat != null && manager.puntoInicio.lng != null)
+                                ? { lat: manager.puntoInicio.lat, lng: manager.puntoInicio.lng }
+                                : null;
                 const restantes = [...sinOrden];
+                let punto = punto0;
+                let puntoDePartida = punto0; // se guarda aparte porque "punto" va cambiando abajo
+                if (!punto) {
+                        // El punto de inicio es solo una referencia, no un requisito: si todavia
+                        // no esta definido (y tampoco hubo ninguna visita previa hoy de la cual
+                        // partir), igual armamos la ruta — simplemente arrancamos la cadena de
+                        // "vecino mas cercano" desde el primer cliente pendiente tal cual viene,
+                        // sin inventar ninguna referencia. En cuanto Omar le defina el punto de
+                        // inicio, la proxima cartera nueva que se le cargue ya lo va a usar.
+                        const primero = restantes.shift();
+                        pendientesOrdenados.push(primero);
+                        punto = { lat: primero.lat, lng: primero.lng };
+                        puntoDePartida = punto;
+                }
                 while (restantes.length) {
                         let mejorIdx = 0, mejorDist = Infinity;
                         restantes.forEach((c, i) => {
@@ -2871,7 +2878,12 @@ async function construirRuta(manager) {
                         ? { lat: ultimoYaOrdenado.lat, lng: ultimoYaOrdenado.lng }
                         : (ultimoCompletado && ultimoCompletado.lat != null
                                 ? { lat: ultimoCompletado.lat, lng: ultimoCompletado.lng }
-                                : { lat: manager.puntoInicio.lat, lng: manager.puntoInicio.lng });
+                                : (manager.puntoInicio && manager.puntoInicio.lat != null && manager.puntoInicio.lng != null)
+                                        ? { lat: manager.puntoInicio.lat, lng: manager.puntoInicio.lng }
+                                        // Ultimo recurso (en la practica no deberia llegar hasta aca, porque
+                                        // "pendientes" ya exige lat/lng): usamos el primer cliente nuevo como
+                                        // su propia referencia, para no depender del punto de inicio.
+                                        : { lat: sinOrden[0].lat, lng: sinOrden[0].lng });
                 const restantes = [...sinOrden];
                 const nuevosOrdenados = [];
                 while (restantes.length) {

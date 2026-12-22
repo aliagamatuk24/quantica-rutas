@@ -556,6 +556,32 @@ h1, h2, h3 { font-family: 'Inter', sans-serif; margin: 0; }
   50% { box-shadow: 0 0 0 9px rgba(59,130,246,0.15), 0 2px 6px rgba(0,0,0,0.3); }
 }
 
+/* Caja flotante con el boton "Ver direccion aproximada" sobre el mapa de ubicacion
+   en vivo. #pantallaUbicacionVivo necesita position:relative para que esto quede
+   bien ubicado sobre su propio mapa (y no sobre toda la pagina). */
+#pantallaUbicacionVivo { position: relative; }
+.control-direccion-vivo {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 500;
+  background: #fff;
+  border-radius: 14px;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.25);
+  padding: 10px 14px;
+  max-width: 85%;
+  text-align: center;
+}
+.control-direccion-vivo .btn-chico { margin: 0; }
+#direccionVivoResultado {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #374151;
+  max-width: 280px;
+}
+
 @media (max-width: 380px) {
   .opciones-visita .btn { font-size: 11px; padding: 10px 4px; }
 }

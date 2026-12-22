@@ -492,6 +492,18 @@ h1, h2, h3 { font-family: 'Inter', sans-serif; margin: 0; }
 .badge-ubicacion-activo { background: #D1FAE5; color: #065F46; }
 .badge-ubicacion-bloqueado { background: #FEE2E2; color: #991B1B; }
 
+.instrucciones-ubicacion {
+  margin: 0 14px 10px;
+  padding: 10px 12px;
+  background: #FFF7ED;
+  border: 1px solid #FED7AA;
+  border-radius: 10px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #7C2D12;
+}
+.instrucciones-ubicacion div + div { margin-top: 2px; }
+
 /* ---- Tarjeta de cliente actual ---- */
 .tarjeta-cliente {
   background: #fff;
